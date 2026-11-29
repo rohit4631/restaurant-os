@@ -240,13 +240,24 @@ export default function CustomerQrStudioPage() {
   const currentTheme = THEMES.find((t) => t.id === selectedThemeId) || THEMES[0];
   const selectedTable = data?.tables?.find((t: any) => t.id === selectedTableId) || data?.tables?.[0];
 
-  // Resolve active URL
+  // Resolve active URL using live Vercel/production domain
   const slug = data?.restaurant?.slug || "bella-italia";
-  const defaultMasterUrl =
-    (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000") + `/r/${slug}/menu`;
-  const defaultTableUrl =
-    (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000") +
-    `/r/${slug}/menu?table=${selectedTable?.qrSlug || "table-01"}`;
+  const getBaseOrigin = () => {
+    if (typeof window !== "undefined" && window.location?.origin && !window.location.origin.includes("localhost")) {
+      return window.location.origin;
+    }
+    if (process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes("localhost")) {
+      return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+    }
+    if (typeof window !== "undefined" && window.location?.origin) {
+      return window.location.origin;
+    }
+    return "http://localhost:3000";
+  };
+
+  const baseOrigin = getBaseOrigin();
+  const defaultMasterUrl = `${baseOrigin}/r/${slug}/menu`;
+  const defaultTableUrl = `${baseOrigin}/r/${slug}/menu?table=${selectedTable?.qrSlug || "table-01"}`;
 
   const activeUrl = useCustomUrl && customUrl.trim()
     ? customUrl.trim()
