@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const plans = await prisma.subscriptionPlan.findMany({
     orderBy: { priceMonthly: "asc" },
