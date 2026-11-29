@@ -13,10 +13,18 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [activeRoleLoading, setActiveRoleLoading] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeLogin = async (loginEmail?: string, loginPassword?: string, targetRoute?: string) => {
+    const eMail = (loginEmail || email).trim();
+    const pWord = loginPassword || password;
+
+    if (!eMail || !pWord) {
+      setError("Please enter your email and password.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
@@ -24,7 +32,7 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: eMail, password: pWord }),
       });
 
       const data = await res.json();
@@ -32,27 +40,37 @@ function LoginForm() {
         throw new Error(data.error || "Login failed");
       }
 
-      // Route based on role
-      if (redirectUrl) {
-        router.push(redirectUrl);
-      } else if (data.user?.role === "KITCHEN_STAFF") {
-        router.push("/kitchen");
-      } else if (data.user?.role === "CASHIER") {
-        router.push("/pos");
-      } else {
-        router.push("/admin");
+      // Determine destination route
+      let destination = targetRoute || redirectUrl;
+      if (!destination) {
+        if (data.user?.role === "KITCHEN_STAFF") {
+          destination = "/kitchen";
+        } else if (data.user?.role === "CASHIER") {
+          destination = "/pos";
+        } else {
+          destination = "/admin";
+        }
       }
+
+      // Hard document navigation ensures cookies are committed and verified by middleware
+      window.location.href = destination;
     } catch (err: any) {
-      setError(err.message);
-    } finally {
+      setError(err.message || "Authentication failed. Please check credentials.");
       setLoading(false);
+      setActiveRoleLoading(null);
     }
   };
 
-  const applyDemo = (demoEmail: string) => {
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    executeLogin();
+  };
+
+  const loginWithDemo = (demoEmail: string, destination: string, roleName: string) => {
     setEmail(demoEmail);
     setPassword("Password@123");
-    setError("");
+    setActiveRoleLoading(roleName);
+    executeLogin(demoEmail, "Password@123", destination);
   };
 
   return (
@@ -124,48 +142,79 @@ function LoginForm() {
 
           {/* Quick 1-Click Demo Credentials */}
           <div className="mt-6 pt-6 border-t border-borderline">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted text-center mb-3">
-              1-Click Demo Role Accounts
-            </p>
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                1-Click Instant Demo Login
+              </p>
+              <span className="text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full border border-brand-200">
+                1-Tap Auto Sign-In
+              </span>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              {/* Restaurant Admin */}
               <button
                 type="button"
-                onClick={() => applyDemo("admin@bellaitalia.com")}
-                className="p-2.5 rounded-xl border border-borderline hover:border-blue-500 hover:bg-blue-50/50 text-left transition-colors flex items-center gap-2"
+                disabled={loading}
+                onClick={() => loginWithDemo("admin@bellaitalia.com", "/admin", "ADMIN")}
+                className="p-3 rounded-xl border border-borderline hover:border-blue-500 hover:bg-blue-50/50 text-left transition-all flex items-center gap-2.5 group disabled:opacity-50"
               >
-                <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+                {activeRoleLoading === "ADMIN" ? (
+                  <Loader2 className="w-5 h-5 text-blue-600 animate-spin shrink-0" />
+                ) : (
+                  <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                )}
                 <div>
-                  <div className="font-semibold text-charcoal text-[11px]">Restaurant Admin</div>
-                  <div className="text-[10px] text-muted">Admin Portal</div>
+                  <div className="font-bold text-charcoal text-xs">Restaurant Admin</div>
+                  <div className="text-[10px] text-muted">Go to /admin</div>
                 </div>
               </button>
 
+              {/* POS Cashier */}
               <button
                 type="button"
-                onClick={() => applyDemo("cashier@bellaitalia.com")}
-                className="p-2.5 rounded-xl border border-borderline hover:border-emerald-500 hover:bg-emerald-50/50 text-left transition-colors flex items-center gap-2"
+                disabled={loading}
+                onClick={() => loginWithDemo("cashier@bellaitalia.com", "/pos", "CASHIER")}
+                className="p-3 rounded-xl border border-borderline hover:border-emerald-500 hover:bg-emerald-50/50 text-left transition-all flex items-center gap-2.5 group disabled:opacity-50"
               >
-                <MonitorDot className="w-4 h-4 text-emerald-600 shrink-0" />
+                {activeRoleLoading === "CASHIER" ? (
+                  <Loader2 className="w-5 h-5 text-emerald-600 animate-spin shrink-0" />
+                ) : (
+                  <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <MonitorDot className="w-4 h-4" />
+                  </div>
+                )}
                 <div>
-                  <div className="font-semibold text-charcoal text-[11px]">POS Cashier</div>
-                  <div className="text-[10px] text-muted">Counter Billing</div>
+                  <div className="font-bold text-charcoal text-xs">POS Cashier</div>
+                  <div className="text-[10px] text-muted">Go to /pos</div>
                 </div>
               </button>
 
+              {/* Kitchen Chef */}
               <button
                 type="button"
-                onClick={() => applyDemo("chef@bellaitalia.com")}
-                className="p-2.5 rounded-xl border border-borderline hover:border-orange-500 hover:bg-orange-50/50 text-left transition-colors flex items-center gap-2"
+                disabled={loading}
+                onClick={() => loginWithDemo("chef@bellaitalia.com", "/kitchen", "CHEF")}
+                className="p-3 rounded-xl border border-borderline hover:border-orange-500 hover:bg-orange-50/50 text-left transition-all flex items-center gap-2.5 group disabled:opacity-50"
               >
-                <ChefHat className="w-4 h-4 text-orange-600 shrink-0" />
+                {activeRoleLoading === "CHEF" ? (
+                  <Loader2 className="w-5 h-5 text-orange-600 animate-spin shrink-0" />
+                ) : (
+                  <div className="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <ChefHat className="w-4 h-4" />
+                  </div>
+                )}
                 <div>
-                  <div className="font-semibold text-charcoal text-[11px]">Kitchen Chef</div>
-                  <div className="text-[10px] text-muted">KDS Terminal</div>
+                  <div className="font-bold text-charcoal text-xs">Kitchen Chef</div>
+                  <div className="text-[10px] text-muted">Go to /kitchen</div>
                 </div>
               </button>
             </div>
-            <p className="mt-2 text-center text-[10px] text-muted">
-              Default password for all demo accounts: <code className="font-mono font-bold">Password@123</code>
+
+            <p className="mt-3 text-center text-[10px] text-muted">
+              Default password for all accounts: <code className="font-mono font-bold text-charcoal bg-surface px-1.5 py-0.5 rounded border border-borderline">Password@123</code>
             </p>
           </div>
         </div>
