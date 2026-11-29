@@ -34,8 +34,16 @@ export default function Navbar() {
     window.location.href = "/login";
   };
 
+  const isHome = pathname === "/";
+
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-borderline print:hidden">
+    <header
+      className={`sticky top-0 z-50 backdrop-blur print:hidden transition-colors ${
+        isHome
+          ? "bg-slate-950/90 border-b border-slate-800/80 text-slate-100"
+          : "bg-white/95 border-b border-borderline"
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand */}
         <div className="flex items-center gap-3">
@@ -44,10 +52,20 @@ export default function Navbar() {
               <UtensilsCrossed className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-xl font-bold tracking-tight text-charcoal">
-                Restaurant<span className="text-brand-600">OS</span>
+              <span
+                className={`text-xl font-bold tracking-tight ${
+                  isHome ? "text-white" : "text-charcoal"
+                }`}
+              >
+                Restaurant<span className="text-brand-500">OS</span>
               </span>
-              <span className="hidden sm:inline-block ml-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 rounded-full border border-gold-300">
+              <span
+                className={`hidden sm:inline-block ml-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full border ${
+                  isHome
+                    ? "bg-amber-950/80 text-amber-300 border-amber-800/80"
+                    : "bg-gold-100 text-gold-700 border-gold-300"
+                }`}
+              >
                 Multi-Tenant SaaS
               </span>
             </div>
@@ -55,17 +73,25 @@ export default function Navbar() {
         </div>
 
         {/* Quick Environment Shortcuts */}
-        <nav className="hidden md:flex items-center gap-1 bg-surface p-1 rounded-xl border border-borderline text-xs font-medium">
+        <nav
+          className={`hidden md:flex items-center gap-1 p-1 rounded-xl border text-xs font-medium ${
+            isHome
+              ? "bg-slate-900/90 border-slate-800 text-slate-300"
+              : "bg-surface border-borderline"
+          }`}
+        >
           {(!sessionUser || sessionUser.role !== "KITCHEN_STAFF") && (
             <Link
               href="/admin"
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                 pathname.startsWith("/admin")
-                  ? "bg-white text-brand-700 shadow-sm font-semibold"
+                  ? "bg-brand-600 text-white shadow-sm font-semibold"
+                  : isHome
+                  ? "text-slate-300 hover:text-white hover:bg-slate-800"
                   : "text-muted hover:text-charcoal"
               }`}
             >
-              <Building2 className="w-3.5 h-3.5 text-blue-600" />
+              <Building2 className="w-3.5 h-3.5 text-blue-400" />
               Restaurant Admin
             </Link>
           )}
@@ -75,11 +101,13 @@ export default function Navbar() {
               href="/pos"
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                 pathname.startsWith("/pos")
-                  ? "bg-white text-brand-700 shadow-sm font-semibold"
+                  ? "bg-brand-600 text-white shadow-sm font-semibold"
+                  : isHome
+                  ? "text-slate-300 hover:text-white hover:bg-slate-800"
                   : "text-muted hover:text-charcoal"
               }`}
             >
-              <MonitorDot className="w-3.5 h-3.5 text-emerald-600" />
+              <MonitorDot className="w-3.5 h-3.5 text-emerald-400" />
               Cloud POS
             </Link>
           )}
@@ -88,11 +116,13 @@ export default function Navbar() {
             href="/kitchen"
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
               pathname.startsWith("/kitchen")
-                ? "bg-white text-brand-700 shadow-sm font-semibold"
+                ? "bg-brand-600 text-white shadow-sm font-semibold"
+                : isHome
+                ? "text-slate-300 hover:text-white hover:bg-slate-800"
                 : "text-muted hover:text-charcoal"
             }`}
           >
-            <ChefHat className="w-3.5 h-3.5 text-orange-600" />
+            <ChefHat className="w-3.5 h-3.5 text-orange-400" />
             KDS Screen
           </Link>
 
@@ -100,11 +130,13 @@ export default function Navbar() {
             href="/r/bella-italia/menu"
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
               pathname.includes("/menu")
-                ? "bg-white text-brand-700 shadow-sm font-semibold"
+                ? "bg-brand-600 text-white shadow-sm font-semibold"
+                : isHome
+                ? "text-slate-300 hover:text-white hover:bg-slate-800"
                 : "text-muted hover:text-charcoal"
             }`}
           >
-            <QrCode className="w-3.5 h-3.5 text-purple-600" />
+            <QrCode className="w-3.5 h-3.5 text-purple-400" />
             QR Menu
           </Link>
         </nav>
@@ -115,24 +147,28 @@ export default function Navbar() {
             <div className="relative">
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
-                className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border border-borderline hover:bg-surface transition-colors text-left"
+                className={`flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border transition-colors text-left ${
+                  isHome
+                    ? "border-slate-800 hover:bg-slate-800 text-slate-200"
+                    : "border-borderline hover:bg-surface text-charcoal"
+                }`}
               >
-                <div className="w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs uppercase">
+                <div className="w-7 h-7 rounded-full bg-brand-600 text-white flex items-center justify-center font-bold text-xs uppercase shadow-sm">
                   {sessionUser.name?.charAt(0) || "U"}
                 </div>
                 <div className="hidden lg:block text-xs">
-                  <div className="font-semibold text-charcoal truncate max-w-[120px]">
+                  <div className={`font-semibold truncate max-w-[120px] ${isHome ? "text-white" : "text-charcoal"}`}>
                     {sessionUser.name}
                   </div>
-                  <div className="text-[10px] text-muted capitalize">
+                  <div className={`text-[10px] capitalize ${isHome ? "text-slate-400" : "text-muted"}`}>
                     {sessionUser.role?.replace("_", " ") || (sessionUser.isSuperAdmin ? "Super Admin" : "User")}
                   </div>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-muted" />
+                <ChevronDown className={`w-3.5 h-3.5 ${isHome ? "text-slate-400" : "text-muted"}`} />
               </button>
 
               {dropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-borderline py-1 z-50">
+                <div className="absolute right-0 mt-2 w-56 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 py-1.5 z-50">
                   <div className="px-4 py-2 border-b border-borderline">
                     <p className="text-xs font-semibold text-charcoal">{sessionUser.name}</p>
                     <p className="text-[11px] text-muted truncate">{sessionUser.email}</p>
