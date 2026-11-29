@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <defs>
+    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <!-- Base Rounded Container -->
+  <rect width="32" height="32" rx="7" fill="url(#brandGrad)" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="6.5" stroke="#ffffff" stroke-opacity="0.2" fill="none"/>
+
+  <!-- Utensils Cross (Fork & Knife) -->
+  <g filter="url(#shadow)" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Knife / Blade -->
+    <path d="M22 6 L10 24 M22 6 C20 7 17 9 17 12 C17 13.5 17.5 15 18.5 16 L22 6 Z" fill="#ffffff" fill-opacity="0.3"/>
+    <!-- Fork Prongs -->
+    <path d="M10 6 L12 10 M14 6 L13 10 M8 8 L11 11 M11 11 L7 17 M11 11 L22 25" fill="none"/>
+  </g>
+
+  <!-- Chef Sparkle Accent in Gold -->
+  <path d="M24 8 L24.8 10 L27 10.8 L24.8 11.6 L24 14 L23.2 11.6 L21 10.8 L23.2 10 L24 8 Z" fill="url(#goldGrad)" />
+</svg>
