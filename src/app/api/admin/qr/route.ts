@@ -3,6 +3,8 @@ import prisma from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/auth";
 import QRCode from "qrcode";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   const auth = await authenticateRequest().catch(() => ({ error: "Auth failed", session: null }));
   const { searchParams } = new URL(request.url);

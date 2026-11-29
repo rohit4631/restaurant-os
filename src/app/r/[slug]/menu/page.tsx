@@ -215,13 +215,21 @@ function MenuContent({ params }: { params: { slug: string } }) {
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E8EEEA]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          <Link href={`/r/${params.slug}`} className="flex items-center gap-3">
-            <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-extrabold text-base shadow-sm"
-              style={{ backgroundColor: primaryColor }}
-            >
-              {restaurant?.name?.charAt(0) || "R"}
-            </div>
+          <Link href={`/r/${params.slug}`} className="flex items-center gap-3 group">
+            {restaurant?.logoUrl ? (
+              <img
+                src={restaurant.logoUrl}
+                alt={restaurant.name || "Restaurant"}
+                className="w-11 h-11 rounded-2xl object-cover border border-[#E8EEEA] shadow-xs group-hover:scale-105 transition-transform"
+              />
+            ) : (
+              <div
+                className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-extrabold text-base shadow-sm group-hover:scale-105 transition-transform"
+                style={{ backgroundColor: primaryColor }}
+              >
+                {restaurant?.name?.charAt(0) || "R"}
+              </div>
+            )}
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-base sm:text-lg text-[#17231E]">
@@ -285,6 +293,19 @@ function MenuContent({ params }: { params: { slug: string } }) {
             <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full uppercase">
               Table Linked
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Restaurant Culinary Story / Description Banner */}
+      {restaurant?.description && (
+        <div className="bg-[#F8FAF9] border-b border-[#E8EEEA] py-2 px-4">
+          <div className="max-w-6xl mx-auto flex items-center gap-2 text-xs text-[#586861]">
+            <Sparkles className="w-3.5 h-3.5 text-[#D6A85F] shrink-0" />
+            <p className="line-clamp-1 sm:line-clamp-none">
+              <span className="font-bold text-[#17231E]">About {restaurant.name}: </span>
+              {restaurant.description}
+            </p>
           </div>
         </div>
       )}

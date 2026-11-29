@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   const auth = await authenticateRequest();
   if (auth.error || (!auth.session?.tenantId && !auth.session?.isSuperAdmin)) {
@@ -99,6 +101,14 @@ export async function PUT(request: Request) {
         cmsSettings: cmsSettings || undefined,
       },
     });
+
+    // Keep tenant name synchronized with restaurant name
+    if (name && restaurant.tenantId) {
+      await prisma.tenant.update({
+        where: { id: restaurant.tenantId },
+        data: { name },
+      }).catch((e) => console.error("Could not sync tenant name:", e));
+    }
 
     // Update restaurant operating hours on branch
     if (openingTime !== undefined || closingTime !== undefined) {
