@@ -1,0 +1,793 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ----------------------------------------------------
+// 1. PLATFORM & SAAS SUBSCRIPTION MODELS
+// ----------------------------------------------------
+
+enum TenantStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+model SubscriptionPlan {
+  id              String           @id @default(uuid())
+  tier            SubscriptionTier @unique
+  name            String
+  description     String
+  priceMonthly    Decimal          @default(0) @db.Decimal(10, 2)
+  priceYearly     Decimal          @default(0) @db.Decimal(10, 2)
+  maxBranches     Int              @default(1)
+  maxStaff        Int              @default(5)
+  maxMenuItems    Int              @default(50)
+  aiScanLimit     Int              @default(10) // Monthly quota for AI menu conversions
+  hasCustomDomain Boolean          @default(false)
+  hasInventory    Boolean          @default(false)
+  hasAdvancedKds  Boolean          @default(false)
+  features        Json             @default("[]")
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  tenants         Tenant[]
+}
+
+model Tenant {
+  id               String           @id @default(uuid())
+  slug             String           @unique // e.g. "pizza-palace" -> pizza-palace.restaurantos.com
+  name             String
+  businessEmail    String
+  phone            String?
+  customDomain     String?          @unique
+  status           TenantStatus     @default(ACTIVE)
+  planId           String
+  plan             SubscriptionPlan @relation(fields: [planId], references: [id])
+  billingCycle     BillingCycle     @default(MONTHLY)
+  subscriptionEnd  DateTime?
+  trialEndsAt      DateTime?
+  isApproved       Boolean          @default(true)
+  settings         Json             @default("{}") // platform-level overrides
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  users            TenantUser[]
+  restaurants      Restaurant[]
+  auditLogs        PlatformAuditLog[]
+  transactions     PlatformTransaction[]
+
+  @@index([slug])
+  @@index([customDomain])
+}
+
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model PlatformTransaction {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  amount          Decimal  @db.Decimal(10, 2)
+  currency        String   @default("INR")
+  planTier        String
+  billingCycle    BillingCycle
+  paymentGateway  String   // RAZORPAY, STRIPE, MANUAL
+  gatewayPaymentId String?
+  status          String   // SUCCESS, FAILED, PENDING
+  invoiceUrl      String?
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model PlatformAuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  userId     String?
+  userEmail  String?
+  action     String   // RESTAURANT_APPROVED, PLAN_CHANGED, USER_IMPERSONATED, etc.
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+// ----------------------------------------------------
+// 2. USER & ROLE-BASED ACCESS CONTROL (RBAC)
+// ----------------------------------------------------
+
+enum UserRole {
+  SUPER_ADMIN
+  RESTAURANT_ADMIN
+  MANAGER
+  CASHIER
+  KITCHEN_STAFF
+  WAITER
+  DELIVERY_STAFF
+  CUSTOMER
+}
+
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  passwordHash String
+  name         String
+  phone        String?
+  avatarUrl    String?
+  isSuperAdmin Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  tenantUsers  TenantUser[]
+  customerOrders Order[]    @relation("CustomerOrders")
+}
+
+model TenantUser {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        UserRole
+  branchId    String?  // null means all branches or tenant-level
+  permissions Json     @default("[]") // Specific granular permissions
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+// ----------------------------------------------------
+// 3. RESTAURANT & MULTI-BRANCH ENTITIES
+// ----------------------------------------------------
+
+model Restaurant {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  slug            String
+  tagline         String?
+  description     String?
+  logoUrl         String?
+  coverImageUrl   String?
+  phone           String?
+  email           String?
+  address         String?
+  cuisineTypes    Json     @default("[]") // e.g. ["Italian", "Pizza", "Beverages"]
+  
+  // Custom Branding & CMS
+  primaryColor    String   @default("#167C5A") // Emerald default
+  secondaryColor  String   @default("#D6A85F") // Gold secondary default
+  fontFamily      String   @default("Inter")
+  cmsSettings     Json     @default("{\"bannerTitle\":\"Handcrafted Dishes with Fresh Local Ingredients\",\"bannerSubtitle\":\"Experience authentic dining or order directly to your door.\",\"showGallery\":true,\"socialLinks\":{}}")
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  branches        RestaurantBranch[]
+  settings        RestaurantSettings?
+  categories      MenuCategory[]
+  menuItems       MenuItem[]
+  addonGroups     AddonGroup[]
+  kitchenStations KitchenStation[]
+  tableSections   TableSection[]
+  tables          RestaurantTable[]
+  orders          Order[]
+  invoices        Invoice[]
+  coupons         Coupon[]
+  ingredients     Ingredient[]
+  importJobs      MenuImportJob[]
+  notifications   Notification[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+}
+
+model RestaurantBranch {
+  id               String       @id @default(uuid())
+  restaurantId     String
+  restaurant       Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId         String
+  name             String       // e.g. "Downtown Flagship", "Airport Outlet"
+  address          String
+  city             String?
+  state            String?
+  postalCode       String?
+  phone            String?
+  email            String?
+  gstin            String?      // India GST Number
+  currency         String       @default("INR")
+  openingTime      String       @default("10:00")
+  closingTime      String       @default("23:00")
+  weeklyHolidays   Json         @default("[]")
+  deliveryRadiusKm Decimal      @default(5.0) @db.Decimal(5, 2)
+  minOrderAmount   Decimal      @default(0.0) @db.Decimal(10, 2)
+  deliveryFee      Decimal      @default(40.0) @db.Decimal(10, 2)
+  isOnlineOrdering Boolean      @default(true)
+  isDineInActive   Boolean      @default(true)
+  isTakeawayActive Boolean      @default(true)
+  isDeliveryActive Boolean      @default(true)
+  isActive         Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  tables           RestaurantTable[]
+  orders           Order[]
+  invoices         Invoice[]
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+model RestaurantSettings {
+  id                 String     @id @default(uuid())
+  restaurantId       String     @unique
+  restaurant         Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId           String
+  
+  // Tax details
+  isGstEnabled       Boolean    @default(true)
+  cgstRate           Decimal    @default(2.5) @db.Decimal(5, 2) // 2.5% CGST for restaurants
+  sgstRate           Decimal    @default(2.5) @db.Decimal(5, 2) // 2.5% SGST for restaurants
+  serviceTaxRate     Decimal    @default(0.0) @db.Decimal(5, 2)
+  gstNumber          String?
+  
+  // Invoice & Receipt configuration
+  invoicePrefix      String     @default("INV")
+  receiptSize        String     @default("80mm") // 58mm or 80mm
+  invoiceFooterNote  String     @default("Thank you for dining with us! Please visit again.")
+  
+  // Order Rules
+  autoAcceptOrders   Boolean    @default(false)
+  allowSpecialNotes  Boolean    @default(true)
+  qrOrderingEnabled  Boolean    @default(true)
+  
+  // Payment Gateway Config
+  razorpayKeyId      String?
+  razorpayKeySecret  String?
+  upiQrVpa           String?    // UPI VPA e.g. "restaurant@icici"
+  upiMerchantName    String?
+  cashEnabled        Boolean    @default(true)
+  upiEnabled         Boolean    @default(true)
+  cardEnabled        Boolean    @default(true)
+  onlineEnabled      Boolean    @default(true)
+
+  updatedAt          DateTime   @updatedAt
+
+  @@index([tenantId])
+}
+
+// ----------------------------------------------------
+// 4. KITCHEN STATIONS & TABLE MANAGEMENT
+// ----------------------------------------------------
+
+model KitchenStation {
+  id           String         @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  name         String         // "Main Kitchen", "Tandoor & Curry", "Beverage Bar", "Chinese / Wok", "Pizza Oven"
+  code         String?        // "BAR", "WOK", "PIZZA"
+  colorHex     String         @default("#167C5A")
+  displayOrder Int            @default(0)
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+
+  categories   MenuCategory[]
+  menuItems    MenuItem[]
+  orderItems   OrderItem[]
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+model TableSection {
+  id           String            @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  name         String            // "Ground Floor Indoor", "Rooftop Garden", "VIP Lounge", "Balcony"
+  displayOrder Int               @default(0)
+  tables       RestaurantTable[]
+
+  @@index([restaurantId])
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  PAYMENT_PENDING
+  CLEANING
+}
+
+model RestaurantTable {
+  id           String          @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branchId     String
+  branch       RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sectionId    String?
+  section      TableSection?   @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  tenantId     String
+  tableNumber  String          // "T-01", "R-10", "VIP-1"
+  capacity     Int             @default(4)
+  status       TableStatus     @default(AVAILABLE)
+  qrSlug       String          @unique // unique token used in QR URL: /r/[slug]/menu?table=[qrSlug]
+  currentOrderId String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  orders       Order[]
+
+  @@index([restaurantId])
+  @@index([branchId])
+  @@index([tenantId])
+}
+
+// ----------------------------------------------------
+// 5. MENU, CATEGORIES, ITEMS & ADD-ONS
+// ----------------------------------------------------
+
+enum FoodType {
+  VEG
+  NON_VEG
+  VEGAN
+  CONTAINS_EGG
+}
+
+model MenuCategory {
+  id           String          @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  stationId    String?
+  station      KitchenStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  name         String          // "Starters", "Wood-Fired Pizza", "Artisan Coffee", etc.
+  description  String?
+  imageUrl     String?
+  sortOrder    Int             @default(0)
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  menuItems    MenuItem[]
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+model MenuItem {
+  id               String          @id @default(uuid())
+  restaurantId     String
+  restaurant       Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId         String
+  categoryId       String
+  category         MenuCategory    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  stationId        String?
+  station          KitchenStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  name             String
+  sku              String?
+  description      String?
+  imageUrl         String?
+  basePrice        Decimal         @db.Decimal(10, 2)
+  discountedPrice  Decimal?        @db.Decimal(10, 2)
+  prepTimeMinutes  Int             @default(15)
+  foodType         FoodType        @default(VEG)
+  isAvailable      Boolean         @default(true)
+  isBestseller     Boolean         @default(false)
+  isSpicy          Boolean         @default(false)
+  labels           Json            @default("[]") // ["Chef Special", "Gluten Free"]
+  sortOrder        Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  addonGroups      MenuItemAddonGroup[]
+  orderItems       OrderItem[]
+  recipeItems      RecipeItem[]
+
+  @@index([restaurantId])
+  @@index([categoryId])
+  @@index([tenantId])
+}
+
+model AddonGroup {
+  id           String               @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  name         String               // "Choose Size", "Crust Selection", "Extra Cheese & Dips"
+  minSelect    Int                  @default(0)
+  maxSelect    Int                  @default(1)
+  isRequired   Boolean              @default(false)
+  isMultiple   Boolean              @default(false)
+  createdAt    DateTime             @default(now())
+
+  options      AddonOption[]
+  menuItems    MenuItemAddonGroup[]
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+model AddonOption {
+  id           String          @id @default(uuid())
+  addonGroupId String
+  addonGroup   AddonGroup      @relation(fields: [addonGroupId], references: [id], onDelete: Cascade)
+  name         String          // "Large (+12-inch)", "Extra Mozzarella", "Jalapeno Dip"
+  price        Decimal         @default(0.0) @db.Decimal(10, 2)
+  isAvailable  Boolean         @default(true)
+  sortOrder    Int             @default(0)
+
+  orderItemAddons OrderItemAddon[]
+
+  @@index([addonGroupId])
+}
+
+model MenuItemAddonGroup {
+  menuItemId   String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  addonGroupId String
+  addonGroup   AddonGroup @relation(fields: [addonGroupId], references: [id], onDelete: Cascade)
+
+  @@id([menuItemId, addonGroupId])
+}
+
+// ----------------------------------------------------
+// 6. AI-POWERED MENU DIGITIZATION
+// ----------------------------------------------------
+
+enum ImportJobStatus {
+  PENDING
+  PROCESSING
+  REVIEW_READY
+  PUBLISHED
+  FAILED
+}
+
+model MenuImportJob {
+  id           String          @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  fileUrl      String
+  fileType     String          // "IMAGE", "PDF", "VIDEO"
+  status       ImportJobStatus @default(PENDING)
+  rawOcrText   String?         @db.Text
+  extractedData Json?          // List of parsed categories & items with flags
+  errorMessage String?
+  totalExtracted Int           @default(0)
+  languageDetected String      @default("English")
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+// ----------------------------------------------------
+// 7. ORDERS, LIFECYCLE & KITCHEN ORDERS
+// ----------------------------------------------------
+
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+  DELIVERY
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  PREPARING
+  READY
+  SERVED
+  OUT_FOR_DELIVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  ONLINE
+  SPLIT
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model Order {
+  id               String          @id @default(uuid())
+  orderNumber      String          // e.g. "ORD-1002"
+  tenantId         String
+  restaurantId     String
+  restaurant       Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branchId         String
+  branch           RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tableId          String?
+  table            RestaurantTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  customerId       String?
+  customerUser     User?           @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: SetNull)
+  
+  customerName     String
+  customerPhone    String
+  customerEmail    String?
+  
+  orderType        OrderType       @default(DINE_IN)
+  status           OrderStatus     @default(NEW)
+  
+  // Financial amounts
+  subtotal         Decimal         @db.Decimal(10, 2)
+  taxAmount        Decimal         @default(0) @db.Decimal(10, 2)
+  discountAmount   Decimal         @default(0) @db.Decimal(10, 2)
+  deliveryCharge   Decimal         @default(0) @db.Decimal(10, 2)
+  grandTotal       Decimal         @db.Decimal(10, 2)
+  
+  paymentMethod    PaymentMethod   @default(CASH)
+  paymentStatus    PaymentStatus   @default(PENDING)
+  
+  deliveryAddress  String?
+  deliveryNotes    String?
+  orderNotes       String?
+  
+  estimatedPrepTime Int?           @default(20) // in minutes
+  
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  items            OrderItem[]
+  statusHistory    OrderStatusHistory[]
+  invoice          Invoice?
+  transactions     PaymentTransaction[]
+
+  @@index([tenantId])
+  @@index([restaurantId])
+  @@index([branchId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id                  String          @id @default(uuid())
+  orderId             String
+  order               Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId          String?
+  menuItem            MenuItem?       @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  stationId           String?
+  station             KitchenStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  
+  itemName            String
+  basePrice           Decimal         @db.Decimal(10, 2)
+  quantity            Int             @default(1)
+  subtotal            Decimal         @db.Decimal(10, 2)
+  specialInstructions String?         // "Less spicy, extra crisp, no onions"
+  
+  // Kitchen status per item
+  itemStatus          String          @default("QUEUED") // QUEUED, PREPARING, READY, CANCELLED
+  startedPrepAt       DateTime?
+  completedPrepAt     DateTime?
+
+  addons              OrderItemAddon[]
+
+  @@index([orderId])
+  @@index([stationId])
+}
+
+model OrderItemAddon {
+  id            String       @id @default(uuid())
+  orderItemId   String
+  orderItem     OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  addonOptionId String?
+  addonOption   AddonOption? @relation(fields: [addonOptionId], references: [id], onDelete: SetNull)
+  name          String
+  price         Decimal      @db.Decimal(10, 2)
+
+  @@index([orderItemId])
+}
+
+model OrderStatusHistory {
+  id         String      @id @default(uuid())
+  orderId    String
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  actorRole  String      @default("SYSTEM") // CUSTOMER, CASHIER, CHEF, ADMIN
+  actorName  String?
+  note       String?
+  createdAt  DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+// ----------------------------------------------------
+// 8. BILLING, POS INVOICES & PAYMENTS
+// ----------------------------------------------------
+
+model Invoice {
+  id            String           @id @default(uuid())
+  invoiceNumber String           @unique // e.g. "INV-2026-00129"
+  tenantId      String
+  restaurantId  String
+  restaurant    Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branchId      String
+  branch        RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  orderId       String           @unique
+  order         Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  customerName  String
+  customerPhone String?
+  customerGstin String?
+  
+  subtotal      Decimal          @db.Decimal(10, 2)
+  cgst          Decimal          @default(0) @db.Decimal(10, 2)
+  sgst          Decimal          @default(0) @db.Decimal(10, 2)
+  serviceTax    Decimal          @default(0) @db.Decimal(10, 2)
+  discount      Decimal          @default(0) @db.Decimal(10, 2)
+  deliveryFee   Decimal          @default(0) @db.Decimal(10, 2)
+  grandTotal    Decimal          @db.Decimal(10, 2)
+  
+  paymentMethod PaymentMethod
+  paymentStatus PaymentStatus    @default(PAID)
+  printedAt     DateTime?
+  pdfUrl        String?
+  createdAt     DateTime         @default(now())
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+model PaymentTransaction {
+  id               String        @id @default(uuid())
+  orderId          String
+  order            Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tenantId         String
+  restaurantId     String
+  amount           Decimal       @db.Decimal(10, 2)
+  currency         String        @default("INR")
+  gateway          String        // RAZORPAY, CASHFREE, PAYU, UPI_DIRECT, CASH
+  gatewayTxnId     String?       // razorpay_payment_id
+  status           PaymentStatus @default(PENDING)
+  signatureVerified Boolean      @default(false)
+  rawResponse      Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([orderId])
+  @@index([tenantId])
+}
+
+model Coupon {
+  id             String     @id @default(uuid())
+  restaurantId   String
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId       String
+  code           String     // "TASTY20", "FLAT100"
+  discountType   String     // "PERCENTAGE" or "FLAT"
+  discountValue  Decimal    @db.Decimal(10, 2)
+  minOrderAmount Decimal    @default(0) @db.Decimal(10, 2)
+  maxDiscount    Decimal?   @db.Decimal(10, 2)
+  validFrom      DateTime   @default(now())
+  validTo        DateTime
+  usageLimit     Int        @default(100)
+  timesUsed      Int        @default(0)
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+
+  @@unique([restaurantId, code])
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+// ----------------------------------------------------
+// 9. INVENTORY & RECIPES
+// ----------------------------------------------------
+
+enum IngredientUnit {
+  KG
+  GRAM
+  LITER
+  ML
+  PIECE
+}
+
+model Ingredient {
+  id           String         @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  name         String         // "Mozzarella Cheese", "Espresso Beans", "Olive Oil", "Chicken Breast"
+  unit         IngredientUnit @default(KG)
+  currentStock Decimal        @default(0) @db.Decimal(10, 3)
+  minAlertStock Decimal       @default(5) @db.Decimal(10, 3)
+  unitCost     Decimal        @default(0) @db.Decimal(10, 2)
+  supplierName String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  recipeItems  RecipeItem[]
+  transactions InventoryTransaction[]
+
+  @@index([restaurantId])
+  @@index([tenantId])
+}
+
+model RecipeItem {
+  id           String     @id @default(uuid())
+  menuItemId   String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  quantity     Decimal    @db.Decimal(10, 3) // quantity per order (e.g. 0.150 kg cheese per pizza)
+
+  @@unique([menuItemId, ingredientId])
+  @@index([menuItemId])
+}
+
+model InventoryTransaction {
+  id           String     @id @default(uuid())
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  tenantId     String
+  restaurantId String
+  type         String     // PURCHASE, CONSUMPTION, WASTAGE, CORRECTION
+  quantity     Decimal    @db.Decimal(10, 3)
+  notes        String?
+  createdAt    DateTime   @default(now())
+
+  @@index([ingredientId])
+  @@index([restaurantId])
+}
+
+// ----------------------------------------------------
+// 10. REAL-TIME NOTIFICATIONS
+// ----------------------------------------------------
+
+model Notification {
+  id           String     @id @default(uuid())
+  tenantId     String
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  role         UserRole?  // target role: RESTAURANT_ADMIN, KITCHEN_STAFF, etc.
+  title        String
+  message      String
+  type         String     // "ORDER_NEW", "ORDER_READY", "PAYMENT_RECEIVED", "LOW_STOCK"
+  linkUrl      String?
+  isRead       Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@index([tenantId])
+  @@index([restaurantId])
+}
