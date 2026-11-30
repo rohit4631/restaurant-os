@@ -650,20 +650,20 @@ export default function MenuManagementPage() {
       {activeTab === "ITEMS" && (
         <div className="space-y-4">
           {/* Filters Bar */}
-          <div className="flex flex-col sm:flex-row gap-3 justify-between bg-white p-3 rounded-2xl border border-borderline shadow-xs">
-            <div className="relative flex-1 max-w-sm">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3 bg-white p-3 rounded-2xl border border-borderline shadow-xs">
+            <div className="relative w-full lg:w-64 shrink-0">
               <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search food items..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-borderline"
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-borderline focus:outline-none focus:ring-2 focus:ring-brand-500/20"
               />
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto">
-              <span className="text-[11px] font-semibold text-muted">Category:</span>
+            <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto pb-0.5">
+              <span className="text-[11px] font-semibold text-muted shrink-0">Category:</span>
               <button
                 onClick={() => setSelectedCategory("ALL")}
                 className={`px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
@@ -828,37 +828,39 @@ export default function MenuManagementPage() {
                         </div>
                       </div>
                     ) : (
-                      /* Normal Price Display with 1-Click Edit */
-                      <div className="flex items-center justify-between">
-                        <div
-                          onClick={() => {
-                            setQuickEditingItemId(item.id);
-                            setQuickPriceBase(Number(item.basePrice));
-                            setQuickPriceDiscount(item.discountedPrice ? String(item.discountedPrice) : "");
-                          }}
-                          className="cursor-pointer group/price flex items-baseline gap-1.5"
-                          title="Click to quickly update price"
-                        >
-                          <span className="text-base font-black text-brand-700 font-mono group-hover/price:underline">
-                            ₹{Number(item.discountedPrice || item.basePrice).toFixed(2)}
-                          </span>
-                          {item.discountedPrice && (
-                            <span className="text-xs text-muted line-through font-mono">
-                              ₹{Number(item.basePrice).toFixed(2)}
+                      /* Normal Price Display + Actions */
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            onClick={() => {
+                              setQuickEditingItemId(item.id);
+                              setQuickPriceBase(Number(item.basePrice));
+                              setQuickPriceDiscount(item.discountedPrice ? String(item.discountedPrice) : "");
+                            }}
+                            className="cursor-pointer group/price flex items-baseline gap-1.5 flex-wrap"
+                            title="Click to quickly update price"
+                          >
+                            <span className="text-base font-black text-brand-700 font-mono group-hover/price:underline">
+                              ₹{Number(item.discountedPrice || item.basePrice).toFixed(2)}
                             </span>
-                          )}
-                          <span className="text-[9px] text-brand-600 bg-brand-50 px-1 py-0.5 rounded font-bold border border-brand-200 opacity-80 group-hover/price:opacity-100 flex items-center gap-0.5">
-                            <Pencil className="w-2.5 h-2.5" /> Edit
-                          </span>
+                            {item.discountedPrice && (
+                              <span className="text-xs text-muted line-through font-mono">
+                                ₹{Number(item.basePrice).toFixed(2)}
+                              </span>
+                            )}
+                            <span className="text-[9px] text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded font-bold border border-brand-200 opacity-85 group-hover/price:opacity-100 inline-flex items-center gap-0.5">
+                              <Pencil className="w-2.5 h-2.5" /> Edit
+                            </span>
+                          </div>
                         </div>
 
-                        {/* Card Toolbar */}
-                        <div className="flex items-center gap-1.5">
+                        {/* Card Toolbar: Category Switcher + Edit/Delete */}
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                           <select
                             value={item.categoryId || ""}
                             onChange={(e) => handleQuickCategorySwitch(item.id, e.target.value)}
                             title="Switch product category"
-                            className="max-w-[115px] px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[10px] font-semibold truncate cursor-pointer"
+                            className="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-semibold truncate cursor-pointer"
                           >
                             {categories.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -866,27 +868,30 @@ export default function MenuManagementPage() {
                               </option>
                             ))}
                           </select>
-                          <button
-                            onClick={() => {
-                              setEditingItem({
-                                ...item,
-                                basePrice: Number(item.basePrice),
-                                discountedPrice: item.discountedPrice ? String(item.discountedPrice) : "",
-                                addonGroupIds: item.addonGroups?.map((ag: any) => ag.addonGroupId) || [],
-                              });
-                            }}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 transition-colors"
-                            title="Edit full item and price details"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteItem(item)}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition-colors"
-                            title="Delete dish"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => {
+                                setEditingItem({
+                                  ...item,
+                                  basePrice: Number(item.basePrice),
+                                  discountedPrice: item.discountedPrice ? String(item.discountedPrice) : "",
+                                  addonGroupIds: item.addonGroups?.map((ag: any) => ag.addonGroupId) || [],
+                                });
+                              }}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 transition-colors"
+                              title="Edit full item and price details"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteItem(item)}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition-colors"
+                              title="Delete dish"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     )}
