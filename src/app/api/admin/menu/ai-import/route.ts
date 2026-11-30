@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/auth";
-import { parseMenuContent } from "@/lib/ai-menu-parser";
+import { parseMenuContent, MediaPart } from "@/lib/ai-menu-parser";
 
 export async function GET() {
   const auth = await authenticateRequest();
@@ -15,18 +15,39 @@ export async function GET() {
     take: 10,
   });
 
-  return NextResponse.json({ jobs });
+  return NextResponse.json({
+    jobs,
+    hasVisionKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  });
 }
 
 export async function POST(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || !auth.session?.tenantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
   try {
     const body = await request.json();
-    const { fileContent, fileType, fileName, rawText } = body;
+    const { fileContent, fileType, fileName, rawText, mediaParts } = body as {
+      fileContent?: string;
+      fileType?: string;
+      fileName?: string;
+      rawText?: string;
+      mediaParts?: MediaPart[];
+    };
+
+    const contentToParse = (rawText || fileContent || "").trim();
+    const validMediaParts = Array.isArray(mediaParts)
+      ? mediaParts.filter((m) => m && m.mimeType && m.data)
+      : [];
+
+    if (!contentToParse && validMediaParts.length === 0) {
+      return NextResponse.json(
+        { error: "Please upload a menu photo/PDF/video or paste menu text to process." },
+        { status: 400 }
+      );
+    }
 
     const restaurant = await prisma.restaurant.findFirst({
       where: { tenantId: auth.session.tenantId },
@@ -37,8 +58,23 @@ export async function POST(request: Request) {
     }
 
     // Process OCR / AI parsing
-    const contentToParse = rawText || fileContent || "";
-    const parsedResult = await parseMenuContent(contentToParse, fileType || "IMAGE", fileName);
+    const parsedResult = await parseMenuContent(
+      contentToParse,
+      fileType || "IMAGE",
+      fileName,
+      validMediaParts
+    );
+
+    if (!parsedResult.items || parsedResult.items.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "No menu items with prices could be detected. Try a clearer image/video or paste/edit the extracted text below.",
+          rawText: parsedResult.rawText || contentToParse,
+        },
+        { status: 422 }
+      );
+    }
 
     // Save Import Job with REVIEW_READY status (Never auto-publish!)
     const job = await prisma.menuImportJob.create({
@@ -50,7 +86,7 @@ export async function POST(request: Request) {
         status: "REVIEW_READY",
         languageDetected: parsedResult.languageDetected,
         totalExtracted: parsedResult.totalItems,
-        rawOcrText: contentToParse.slice(0, 5000),
+        rawOcrText: (parsedResult.rawText || contentToParse).slice(0, 5000),
         extractedData: parsedResult.items as any,
       },
     });
@@ -62,6 +98,8 @@ export async function POST(request: Request) {
       categoriesDetected: parsedResult.categoriesDetected,
       totalItems: parsedResult.totalItems,
       items: parsedResult.items,
+      engineUsed: parsedResult.engineUsed,
+      rawText: parsedResult.rawText,
     });
   } catch (error: any) {
     console.error("AI Menu import error:", error);
@@ -73,7 +111,7 @@ export async function POST(request: Request) {
  * PUT: Restaurant Owner Confirms and Publishes Reviewed Items
  */
 export async function PUT(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || !auth.session?.tenantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }

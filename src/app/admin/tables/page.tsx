@@ -213,10 +213,10 @@ export default function TablesManagementPage() {
       {/* Status Legend & Sections Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-3.5 rounded-2xl border border-borderline">
         {/* Sections */}
-        <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs w-full lg:w-auto">
           <button
             onClick={() => setSelectedSection("ALL")}
-            className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
+            className={`px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 transition-colors ${
               selectedSection === "ALL"
                 ? "bg-brand-600 text-white"
                 : "bg-surface text-charcoal hover:bg-slate-200"
@@ -228,7 +228,7 @@ export default function TablesManagementPage() {
             <button
               key={sec.id}
               onClick={() => setSelectedSection(sec.id)}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
+              className={`px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 selectedSection === sec.id
                   ? "bg-brand-600 text-white"
                   : "bg-surface text-charcoal hover:bg-slate-200"
@@ -240,24 +240,24 @@ export default function TablesManagementPage() {
         </div>
 
         {/* Legend */}
-        <div className="flex items-center gap-3 text-[11px] font-semibold text-muted">
-          <span className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-semibold text-muted shrink-0">
+          <span className="flex items-center gap-1 whitespace-nowrap">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Available
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1 whitespace-nowrap">
             <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span> Occupied
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1 whitespace-nowrap">
             <span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span> Reserved
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1 whitespace-nowrap">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Payment Pending
           </span>
         </div>
       </div>
 
       {/* Visual Table Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {filteredTables.map((table) => {
           const statusColors: any = {
             AVAILABLE: "border-emerald-300 bg-emerald-50/30 text-emerald-900",
@@ -275,8 +275,8 @@ export default function TablesManagementPage() {
               }`}
             >
               <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-12 h-12 rounded-xl bg-white shadow-xs border border-borderline flex items-center justify-center font-extrabold text-lg text-charcoal">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="min-w-12 h-12 px-2.5 rounded-xl bg-white shadow-xs border border-borderline flex items-center justify-center font-extrabold text-base sm:text-lg text-charcoal whitespace-nowrap">
                     {table.tableNumber}
                   </div>
 
@@ -299,7 +299,7 @@ export default function TablesManagementPage() {
               </div>
 
               {/* Status Switcher */}
-              <div className="mt-5 pt-3 border-t border-black/5 flex items-center justify-between">
+              <div className="mt-5 pt-3 border-t border-black/5 flex items-center justify-between gap-2 flex-wrap">
                 <select
                   value={table.status}
                   onChange={(e) => handleStatusChange(table.id, e.target.value)}
@@ -314,7 +314,7 @@ export default function TablesManagementPage() {
 
                 <button
                   onClick={() => setSelectedQrTable(table)}
-                  className="text-[11px] font-bold text-brand-700 hover:underline"
+                  className="text-[11px] font-bold text-brand-700 hover:underline whitespace-nowrap"
                 >
                   Get QR →
                 </button>

@@ -36,7 +36,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN", "MANAGER"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN", "MANAGER", "CASHIER"]);
   if (auth.error) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }

@@ -22,7 +22,45 @@ import {
   Save,
   Pencil,
   AlertCircle,
+  Image as ImageIcon,
+  Upload,
 } from "lucide-react";
+
+/**
+ * Resize & compress uploaded food image on a canvas to fit 16:10 / 4:3 cards cleanly
+ */
+async function compressFoodImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 900;
+        const maxH = 600;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const scale = Math.min(1, maxW / w, maxH / h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result || ""));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = () => reject(new Error("Failed to read image."));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function MenuManagementPage() {
   const [activeTab, setActiveTab] = useState<"ITEMS" | "CATEGORIES" | "ADDONS">("ITEMS");
@@ -215,6 +253,7 @@ export default function MenuManagementPage() {
           categoryId: editingItem.categoryId,
           foodType: editingItem.foodType,
           description: editingItem.description,
+          imageUrl: editingItem.imageUrl || null,
           prepTimeMinutes: Number(editingItem.prepTimeMinutes || 15),
           isSpicy: !!editingItem.isSpicy,
           isBestseller: !!editingItem.isBestseller,
@@ -292,6 +331,51 @@ export default function MenuManagementPage() {
       if (res.ok) {
         fetchData();
         showNotification("Add-on group deleted");
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // QUICK CATEGORY SWITCH FOR PRODUCT
+  const handleQuickCategorySwitch = async (itemId: string, categoryId: string) => {
+    try {
+      const res = await fetch("/api/admin/menu/items", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: itemId, categoryId }),
+      });
+      if (res.ok) {
+        await fetchData();
+        showNotification("Product category updated!");
+      } else {
+        const err = await res.json();
+        alert(err.error || "Failed to switch category.");
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // DELETE CATEGORY
+  const handleDeleteCategory = async (cat: any) => {
+    const itemCount = cat._count?.menuItems || 0;
+    const msg =
+      itemCount > 0
+        ? `Delete category "${cat.name}"? Its ${itemCount} item(s) will be moved to another category.`
+        : `Delete category "${cat.name}"?`;
+    if (!confirm(msg)) return;
+    try {
+      const res = await fetch(`/api/admin/menu/categories?id=${cat.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        if (selectedCategory === cat.id) setSelectedCategory("ALL");
+        await fetchData();
+        showNotification(`Category "${cat.name}" deleted`);
+      } else {
+        const err = await res.json();
+        alert(err.error || "Failed to delete category.");
       }
     } catch (e) {
       console.error(e);
@@ -616,6 +700,15 @@ export default function MenuManagementPage() {
                   className="bg-white rounded-2xl border border-borderline p-4 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between relative group"
                 >
                   <div>
+                    {item.imageUrl && (
+                      <div className="mb-3 aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 border border-borderline">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="w-full h-full object-cover object-center"
+                        />
+                      </div>
+                    )}
                     <div className="flex items-start justify-between gap-3 mb-2">
                       <div className="flex items-center gap-2">
                         <span
@@ -761,6 +854,18 @@ export default function MenuManagementPage() {
 
                         {/* Card Toolbar */}
                         <div className="flex items-center gap-1.5">
+                          <select
+                            value={item.categoryId || ""}
+                            onChange={(e) => handleQuickCategorySwitch(item.id, e.target.value)}
+                            title="Switch product category"
+                            className="max-w-[115px] px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[10px] font-semibold truncate cursor-pointer"
+                          >
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
                           <button
                             onClick={() => {
                               setEditingItem({
@@ -803,23 +908,52 @@ export default function MenuManagementPage() {
 
       {/* TAB 2: CATEGORIES */}
       {activeTab === "CATEGORIES" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {categories.map((cat) => (
-            <div
-              key={cat.id}
-              className="bg-white rounded-2xl border border-borderline p-4 shadow-sm flex flex-col justify-between"
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted">
+              Manage menu categories. Deleting a category moves its items to another category automatically.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setCatModalError("");
+                setIsCatModalOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs"
             >
-              <div>
-                <h3 className="font-bold text-sm text-charcoal">{cat.name}</h3>
-                <p className="text-xs text-muted mt-1">
-                  {cat.description || "Custom category for restaurant menu"}
-                </p>
-                <div className="mt-3 flex items-center gap-2 text-xs text-muted">
-                  <span className="font-bold text-brand-700">{cat._count?.menuItems || 0}</span> items linked
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Category</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                className="bg-white rounded-2xl border border-borderline p-4 shadow-sm flex flex-col justify-between"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm text-charcoal">{cat.name}</h3>
+                    <p className="text-xs text-muted mt-1">
+                      {cat.description || "Custom category for restaurant menu"}
+                    </p>
+                    <div className="mt-3 flex items-center gap-2 text-xs text-muted">
+                      <span className="font-bold text-brand-700">{cat._count?.menuItems || 0}</span> items linked
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCategory(cat)}
+                    title={`Delete ${cat.name}`}
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
@@ -1038,6 +1172,58 @@ export default function MenuManagementPage() {
                   onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-borderline text-xs"
                 />
+              </div>
+
+              {/* Food Image Upload / URL */}
+              <div className="space-y-2">
+                <label className="font-bold block text-charcoal">Food Image (Customer Portal Photo)</label>
+                <div className="flex items-center gap-2">
+                  <label className="px-3 py-2 rounded-xl bg-surface hover:bg-slate-200 border border-borderline text-xs font-semibold cursor-pointer flex items-center gap-1.5 shrink-0">
+                    <Upload className="w-3.5 h-3.5 text-brand-600" />
+                    <span>Upload Photo</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressFoodImage(file);
+                          setEditingItem({ ...editingItem, imageUrl: dataUrl });
+                        } catch (err: any) {
+                          alert(err.message || "Failed to load image.");
+                        }
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Or paste image URL (https://...)"
+                    value={editingItem.imageUrl || ""}
+                    onChange={(e) => setEditingItem({ ...editingItem, imageUrl: e.target.value })}
+                    className="flex-1 px-3 py-2 rounded-xl border border-borderline text-xs"
+                  />
+                  {editingItem.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingItem({ ...editingItem, imageUrl: "" })}
+                      className="p-2 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 text-xs"
+                      title="Remove image"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                {editingItem.imageUrl && (
+                  <div className="aspect-[16/10] w-full max-w-[260px] rounded-xl overflow-hidden border border-borderline bg-slate-100">
+                    <img
+                      src={editingItem.imageUrl}
+                      alt={editingItem.name}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Linked Add-on Groups */}
@@ -1262,8 +1448,8 @@ export default function MenuManagementPage() {
 
       {/* Modal: Create Food Item */}
       {isItemModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-borderline animate-in fade-in zoom-in-95">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-borderline animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-borderline">
               <div>
                 <h3 className="font-bold text-charcoal text-base">Create Menu Item</h3>
@@ -1408,6 +1594,60 @@ export default function MenuManagementPage() {
                   onChange={(e) => setNewItem({ ...newItem, description: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-borderline focus:border-brand-500 focus:outline-none"
                 />
+              </div>
+
+              {/* Food Image Upload / URL */}
+              <div className="space-y-2">
+                <label className="font-semibold block text-slate-700">
+                  Food Image (Optional — shown on Customer Portal)
+                </label>
+                <div className="flex items-center gap-2">
+                  <label className="px-3 py-2 rounded-xl bg-surface hover:bg-slate-200 border border-borderline text-xs font-semibold cursor-pointer flex items-center gap-1.5 shrink-0">
+                    <Upload className="w-3.5 h-3.5 text-brand-600" />
+                    <span>Upload Photo</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressFoodImage(file);
+                          setNewItem({ ...newItem, imageUrl: dataUrl });
+                        } catch (err: any) {
+                          setItemModalError(err.message || "Failed to load image.");
+                        }
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Or paste image URL (https://...)"
+                    value={newItem.imageUrl}
+                    onChange={(e) => setNewItem({ ...newItem, imageUrl: e.target.value })}
+                    className="flex-1 px-3 py-2 rounded-xl border border-borderline text-xs focus:border-brand-500 focus:outline-none"
+                  />
+                  {newItem.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setNewItem({ ...newItem, imageUrl: "" })}
+                      className="p-2 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 text-xs"
+                      title="Remove image"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                {newItem.imageUrl && (
+                  <div className="aspect-[16/10] w-full max-w-[260px] rounded-xl overflow-hidden border border-borderline bg-slate-100">
+                    <img
+                      src={newItem.imageUrl}
+                      alt="Food preview"
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-4 pt-1">

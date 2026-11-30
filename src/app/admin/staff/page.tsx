@@ -11,12 +11,16 @@ import {
   Phone,
   RefreshCw,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 
 export default function StaffManagementPage() {
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
 
   const [newStaff, setNewStaff] = useState({
     name: "",
@@ -60,25 +64,37 @@ export default function StaffManagementPage() {
 
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setFormError("");
+    setSuccessMsg("");
+
     try {
       const res = await fetch("/api/admin/staff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newStaff),
       });
-      if (res.ok) {
-        setIsModalOpen(false);
-        setNewStaff({
-          name: "",
-          email: "",
-          phone: "",
-          role: "CASHIER",
-          password: "Password@123",
-        });
-        fetchStaff();
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "Failed to provision employee.");
+        return;
       }
-    } catch (err) {
+
+      setIsModalOpen(false);
+      setSuccessMsg(`Employee "${newStaff.name}" provisioned successfully.`);
+      setNewStaff({
+        name: "",
+        email: "",
+        phone: "",
+        role: "CASHIER",
+        password: "Password@123",
+      });
+      fetchStaff();
+    } catch (err: any) {
       console.error(err);
+      setFormError(err.message || "Network error while provisioning employee.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -103,7 +119,10 @@ export default function StaffManagementPage() {
             <RefreshCw className="w-4 h-4" />
           </button>
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => {
+              setFormError("");
+              setIsModalOpen(true);
+            }}
             className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
@@ -111,6 +130,13 @@ export default function StaffManagementPage() {
           </button>
         </div>
       </div>
+
+      {successMsg && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2 font-semibold">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
 
       {/* Staff Table */}
       <div className="bg-white rounded-2xl border border-borderline shadow-sm overflow-hidden">
@@ -184,6 +210,12 @@ export default function StaffManagementPage() {
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-borderline animate-in fade-in zoom-in-95">
             <h3 className="font-bold text-charcoal text-base mb-3">Add Restaurant Staff Member</h3>
+            {formError && (
+              <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2 font-semibold">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
             <form onSubmit={handleCreateStaff} className="space-y-3 text-xs">
               <div>
                 <label className="font-semibold block mb-1">Full Name</label>
@@ -257,9 +289,11 @@ export default function StaffManagementPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold text-xs"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  Provision Employee
+                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{submitting ? "Provisioning..." : "Provision Employee"}</span>
                 </button>
               </div>
             </form>

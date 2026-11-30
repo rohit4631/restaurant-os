@@ -33,6 +33,7 @@ export interface ReceiptPayload {
     basePrice: number;
     subtotal: number;
     addons?: string[];
+    specialInstructions?: string;
   }>;
   subtotal: number;
   cgst: number;
@@ -351,8 +352,13 @@ export default function ThermalReceiptModal({
                       "WALK-IN"
                     )}
                   </span>
-                  <span>CUST: {payload.customerName || "Counter Guest"}</span>
+                  <span>CUST: <strong>{payload.customerName || "Counter Guest"}</strong></span>
                 </div>
+                {payload.customerPhone && (
+                  <div className="flex justify-between">
+                    <span>PHONE: <strong>{payload.customerPhone}</strong></span>
+                  </div>
+                )}
               </div>
 
               {/* Line Items Table */}
@@ -383,6 +389,11 @@ export default function ThermalReceiptModal({
                     {item.addons && item.addons.length > 0 && (
                       <div className="text-[9px] text-slate-600 pl-2 border-l border-slate-300 mt-0.5 italic">
                         + {item.addons.join(", ")}
+                      </div>
+                    )}
+                    {item.specialInstructions && (
+                      <div className="text-[9px] text-slate-600 pl-2 border-l border-slate-300 mt-0.5 italic">
+                        Note: {item.specialInstructions}
                       </div>
                     )}
                   </div>

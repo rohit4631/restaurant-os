@@ -43,7 +43,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || (!auth.session?.tenantId && !auth.session?.isSuperAdmin)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
@@ -157,7 +157,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || (!auth.session?.tenantId && !auth.session?.isSuperAdmin)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
@@ -199,7 +199,7 @@ export async function PUT(request: Request) {
         name: name !== undefined ? name : undefined,
         sku: sku !== undefined ? sku : undefined,
         description: description !== undefined ? description : undefined,
-        imageUrl: imageUrl !== undefined ? imageUrl : undefined,
+        imageUrl: imageUrl !== undefined ? (imageUrl?.trim() || null) : undefined,
         basePrice: basePrice !== undefined ? Number(basePrice) : undefined,
         discountedPrice:
           discountedPrice !== undefined
@@ -237,17 +237,18 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN"]);
-  if (auth.error || !auth.session?.tenantId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
+  if (auth.error || (!auth.session?.tenantId && !auth.session?.isSuperAdmin)) {
+    return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
+  const tenantId = await resolveTenantId(auth.session, searchParams.get("tenantId"));
   if (!id) return NextResponse.json({ error: "Item ID required" }, { status: 400 });
 
   await prisma.menuItem.deleteMany({
-    where: { id, tenantId: auth.session.tenantId },
+    where: { id, ...(tenantId ? { tenantId } : {}) },
   });
 
   return NextResponse.json({ success: true });

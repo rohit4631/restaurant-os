@@ -108,7 +108,13 @@ export async function PUT(request: Request) {
       basePrice: Number(it.basePrice),
       subtotal: Number(it.subtotal),
       addons: it.addons.map((a) => a.name),
+      specialInstructions: it.specialInstructions || undefined,
     }));
+
+    const cleanPhone =
+      order.customerPhone && order.customerPhone !== "Walk-in" && order.customerPhone !== "9999999999"
+        ? order.customerPhone
+        : undefined;
 
     const receiptPayload = {
       restaurantName: order.restaurant.name,
@@ -121,7 +127,7 @@ export async function PUT(request: Request) {
       orderType: order.orderType,
       tableNumber: order.table?.tableNumber || undefined,
       customerName: order.customerName,
-      customerPhone: order.customerPhone || undefined,
+      customerPhone: cleanPhone,
       items: receiptItems,
       subtotal: Number(order.subtotal),
       cgst: Number(order.taxAmount) / 2,
@@ -198,10 +204,43 @@ export async function POST(request: Request) {
     const receiptItems: any[] = [];
 
     for (const it of items) {
+      const qty = Math.max(1, Number(it.quantity) || 1);
+
+      if (it.isCustom || !it.menuItemId) {
+        const customName = String(it.name || "Custom Item").trim();
+        const customPrice = Math.max(0, Number(it.basePrice) || 0);
+        const lineTotal = customPrice * qty;
+        subtotal += lineTotal;
+
+        preparedItemsData.push({
+          menuItemId: null,
+          stationId: null,
+          itemName: customName,
+          basePrice: customPrice,
+          quantity: qty,
+          subtotal: lineTotal,
+          specialInstructions: it.specialInstructions || null,
+          itemStatus: "QUEUED",
+        });
+
+        receiptItems.push({
+          name: customName,
+          quantity: qty,
+          basePrice: customPrice,
+          subtotal: lineTotal,
+          addons: [],
+          specialInstructions: it.specialInstructions || undefined,
+        });
+        continue;
+      }
+
       const dbItem = await prisma.menuItem.findUnique({ where: { id: it.menuItemId } });
       if (!dbItem) continue;
 
-      const unitPrice = Number(dbItem.discountedPrice || dbItem.basePrice);
+      const hasManualPrice = it.manualPrice !== undefined && it.manualPrice !== null && !Number.isNaN(Number(it.manualPrice));
+      const unitPrice = hasManualPrice
+        ? Math.max(0, Number(it.manualPrice))
+        : Number(dbItem.discountedPrice || dbItem.basePrice);
       let addonsSum = 0;
       const addonsNames: string[] = [];
       const addonsData: any[] = [];
@@ -221,15 +260,16 @@ export async function POST(request: Request) {
         }
       }
 
-      const lineTotal = (unitPrice + addonsSum) * it.quantity;
+      const effectiveUnit = hasManualPrice ? unitPrice : unitPrice + addonsSum;
+      const lineTotal = effectiveUnit * qty;
       subtotal += lineTotal;
 
       preparedItemsData.push({
         menuItemId: dbItem.id,
         stationId: dbItem.stationId,
         itemName: dbItem.name,
-        basePrice: unitPrice + addonsSum,
-        quantity: it.quantity,
+        basePrice: effectiveUnit,
+        quantity: qty,
         subtotal: lineTotal,
         specialInstructions: it.specialInstructions || null,
         itemStatus: "QUEUED",
@@ -238,11 +278,16 @@ export async function POST(request: Request) {
 
       receiptItems.push({
         name: dbItem.name,
-        quantity: it.quantity,
-        basePrice: unitPrice + addonsSum,
+        quantity: qty,
+        basePrice: effectiveUnit,
         subtotal: lineTotal,
         addons: addonsNames,
+        specialInstructions: it.specialInstructions || undefined,
       });
+    }
+
+    if (preparedItemsData.length === 0) {
+      return NextResponse.json({ error: "No valid items in order." }, { status: 400 });
     }
 
     const discount = Number(discountAmount) || 0;
@@ -258,6 +303,10 @@ export async function POST(request: Request) {
     const orderNumber = `POS-${1000 + orderCount + 1}`;
     const invoiceNumber = `${settings?.invoicePrefix || "INV"}-${new Date().getFullYear()}-${String(orderCount + 1).padStart(5, "0")}`;
 
+    const effectivePaymentStatus = paymentStatus || "PAID";
+    const cleanCustomerName = (customerName || "").trim() || "Counter Guest";
+    const cleanCustomerPhone = (customerPhone || "").trim();
+
     // Create Order
     const order = await prisma.order.create({
       data: {
@@ -266,27 +315,27 @@ export async function POST(request: Request) {
         restaurantId: restaurant.id,
         branchId: branch.id,
         tableId: tableId || null,
-        customerName: customerName || "Counter Guest",
-        customerPhone: customerPhone || "9999999999",
+        customerName: cleanCustomerName,
+        customerPhone: cleanCustomerPhone || "Walk-in",
         orderType: orderType || "DINE_IN",
-        status: paymentStatus === "PAID" ? "CONFIRMED" : "NEW",
+        status: effectivePaymentStatus === "PAID" ? "CONFIRMED" : "NEW",
         subtotal,
         taxAmount: taxTotal,
         discountAmount: discount,
         deliveryCharge: 0,
         grandTotal,
         paymentMethod: paymentMethod || "CASH",
-        paymentStatus: paymentStatus || "PAID",
+        paymentStatus: effectivePaymentStatus,
         orderNotes: notes,
         items: {
           create: preparedItemsData,
         },
         statusHistory: {
           create: {
-            toStatus: paymentStatus === "PAID" ? "CONFIRMED" : "NEW",
+            toStatus: effectivePaymentStatus === "PAID" ? "CONFIRMED" : "NEW",
             actorRole: session?.role || "CASHIER",
             actorName: session?.name || "POS Terminal",
-            note: `POS Order created with ${paymentMethod} (₹${grandTotal.toFixed(2)})`,
+            note: `POS Order created with ${paymentMethod || "CASH"} (₹${grandTotal.toFixed(2)})`,
           },
         },
       },
@@ -294,7 +343,7 @@ export async function POST(request: Request) {
 
     // Create Invoice if Paid
     let invoice = null;
-    if (paymentStatus === "PAID") {
+    if (effectivePaymentStatus === "PAID") {
       invoice = await prisma.invoice.create({
         data: {
           invoiceNumber,
@@ -302,8 +351,8 @@ export async function POST(request: Request) {
           restaurantId: restaurant.id,
           branchId: branch.id,
           orderId: order.id,
-          customerName: customerName || "Counter Guest",
-          customerPhone: customerPhone || null,
+          customerName: cleanCustomerName,
+          customerPhone: cleanCustomerPhone || null,
           subtotal,
           cgst,
           sgst,
@@ -347,8 +396,8 @@ export async function POST(request: Request) {
       date: new Date().toLocaleString(),
       orderType: orderType || "DINE_IN",
       tableNumber: tableNum || undefined,
-      customerName: customerName || "Counter Guest",
-      customerPhone: customerPhone || undefined,
+      customerName: cleanCustomerName,
+      customerPhone: cleanCustomerPhone || undefined,
       items: receiptItems,
       subtotal,
       cgst,
@@ -357,7 +406,7 @@ export async function POST(request: Request) {
       deliveryFee: 0,
       grandTotal,
       paymentMethod: paymentMethod || "CASH",
-      paymentStatus: paymentStatus || "PAID",
+      paymentStatus: effectivePaymentStatus,
       footerNote: settings?.invoiceFooterNote || undefined,
       width: ((settings?.receiptSize as any) || "80mm") as "58mm" | "80mm",
     };

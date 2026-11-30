@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { authenticateRequest, hashPassword } from "@/lib/auth";
 
 export async function GET(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || (!auth.session?.tenantId && !auth.session?.isSuperAdmin)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
@@ -30,32 +30,40 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || !auth.session?.tenantId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: 403 });
   }
 
   try {
     const body = await request.json();
     const { name, email, phone, role, password, permissions } = body;
 
-    if (!name || !email || !role || !password) {
+    const cleanName = String(name || "").trim();
+    const cleanEmail = String(email || "").toLowerCase().trim();
+    const cleanPhone = String(phone || "").trim() || null;
+
+    if (!cleanName || !cleanEmail || !role || !password) {
       return NextResponse.json({ error: "Name, email, role and password are required." }, { status: 400 });
+    }
+
+    if ((auth.session.role === "MANAGER" || auth.session.role === "CASHIER") && (role === "RESTAURANT_ADMIN" || role === "SUPER_ADMIN")) {
+      return NextResponse.json({ error: "Only Admins can provision Admin roles." }, { status: 403 });
     }
 
     const passwordHash = await hashPassword(password);
 
     // Find or create User
     let user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
+      where: { email: cleanEmail },
     });
 
     if (!user) {
       user = await prisma.user.create({
         data: {
-          name,
-          email: email.toLowerCase().trim(),
-          phone,
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
           passwordHash,
         },
       });
@@ -95,7 +103,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || !auth.session?.tenantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
@@ -121,7 +129,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error || !auth.session?.tenantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }

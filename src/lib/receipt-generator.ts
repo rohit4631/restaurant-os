@@ -20,6 +20,7 @@ export interface ReceiptData {
     basePrice: number;
     subtotal: number;
     addons?: string[];
+    specialInstructions?: string;
   }>;
   subtotal: number;
   cgst: number;
@@ -66,7 +67,12 @@ export function formatThermalReceipt(data: ReceiptData): string {
   lines.push(row(`INVOICE: ${data.invoiceNumber}`, `ORD: ${data.orderNumber}`));
   lines.push(row(`DATE: ${data.date}`, `TYPE: ${data.orderType}`));
   if (data.tableNumber) {
-    lines.push(row(`TABLE: ${data.tableNumber}`, `CUST: ${data.customerName || "Walk-in"}`));
+    lines.push(row(`TABLE: ${data.tableNumber}`, `CUST: ${data.customerName || "Counter Guest"}`));
+  } else {
+    lines.push(`CUST: ${data.customerName || "Counter Guest"}`);
+  }
+  if (data.customerPhone) {
+    lines.push(`PHONE: ${data.customerPhone}`);
   }
   lines.push(dashed);
 
@@ -85,6 +91,9 @@ export function formatThermalReceipt(data: ReceiptData): string {
 
     if (item.addons && item.addons.length > 0) {
       lines.push(`  + ${item.addons.join(", ")}`);
+    }
+    if (item.specialInstructions) {
+      lines.push(`  * ${item.specialInstructions}`);
     }
   }
 

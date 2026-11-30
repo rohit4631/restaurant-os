@@ -407,7 +407,7 @@ function MenuContent({ params }: { params: { slug: string } }) {
                     <img
                       src={item.imageUrl}
                       alt={item.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-[#F8FAF9]">
@@ -648,7 +648,7 @@ function MenuContent({ params }: { params: { slug: string } }) {
                 <img
                   src={customizingItem.imageUrl}
                   alt={customizingItem.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-center"
                 />
                 <button
                   onClick={() => setCustomizingItem(null)}

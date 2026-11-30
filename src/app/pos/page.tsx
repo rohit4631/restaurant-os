@@ -27,6 +27,7 @@ import {
   ChevronRight,
   X,
   LayoutDashboard,
+  Edit3,
 } from "lucide-react";
 import ThermalReceiptModal, { ReceiptPayload } from "@/components/ThermalReceiptModal";
 import PrinterHardwareModal from "@/components/PrinterHardwareModal";
@@ -78,6 +79,18 @@ export default function PosBillingTerminal() {
   // Customization Modal
   const [customizingItem, setCustomizingItem] = useState<any | null>(null);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+
+  // Custom / Off-Menu Item Modal
+  const [isCustomItemModalOpen, setIsCustomItemModalOpen] = useState(false);
+  const [customItemName, setCustomItemName] = useState("");
+  const [customItemPrice, setCustomItemPrice] = useState("");
+  const [customItemNote, setCustomItemNote] = useState("");
+  const [customItemQty, setCustomItemQty] = useState(1);
+
+  // Edit Existing Cart Item (Customization + Manual Price)
+  const [editingCartIdx, setEditingCartIdx] = useState<number | null>(null);
+  const [editCartNote, setEditCartNote] = useState("");
+  const [editCartPrice, setEditCartPrice] = useState("");
   const [itemSpecialNote, setItemSpecialNote] = useState("");
   const [operatingHours, setOperatingHours] = useState({ open: "11:00", close: "23:30" });
 
@@ -266,18 +279,22 @@ export default function PosBillingTerminal() {
       const payload = {
         orderType,
         tableId: orderType === "DINE_IN" ? selectedTableId : null,
-        customerName: customerName || "Counter Guest",
-        customerPhone: customerPhone || null,
+        customerName: customerName.trim() || "Counter Guest",
+        customerPhone: customerPhone.trim() || null,
         paymentMethod,
+        paymentStatus: "PAID",
         discountAmount,
         tenderedAmount: paymentMethod === "CASH" ? tenderedAmount : grandTotal,
         items: cart.map((c) => ({
-          menuItemId: c.itemId,
+          menuItemId: c.isCustom ? null : c.itemId,
+          isCustom: !!c.isCustom,
+          name: c.name,
           quantity: c.quantity,
           basePrice: c.basePrice,
+          manualPrice: c.hasManualPrice ? c.basePrice : undefined,
           subtotal: c.basePrice * c.quantity,
-          addons: c.addons,
-          specialInstructions: c.specialInstructions,
+          addons: c.addons || [],
+          specialInstructions: c.specialInstructions || "",
         })),
       };
 
@@ -302,8 +319,9 @@ export default function PosBillingTerminal() {
       if (json.receiptPayload) {
         setReceiptPayload(json.receiptPayload);
       }
-      if (json.receiptRawText) {
-        setReceiptData(json.receiptRawText);
+      const rawReceipt = json.receiptText || json.receiptRawText;
+      if (rawReceipt) {
+        setReceiptData(rawReceipt);
       }
 
       fetchIncomingOrders();
@@ -319,11 +337,13 @@ export default function PosBillingTerminal() {
   const handleSettleExistingOrder = async (order: any, method: string) => {
     try {
       setProcessing(true);
-      const res = await fetch(`/api/pos/orders/${order.id}/settle`, {
-        method: "POST",
+      const res = await fetch(`/api/pos/orders`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          orderId: order.id,
           paymentMethod: method,
+          paymentStatus: "PAID",
           tenderedAmount: Number(order.grandTotal),
         }),
       });
@@ -339,8 +359,9 @@ export default function PosBillingTerminal() {
       if (json.receiptPayload) {
         setReceiptPayload(json.receiptPayload);
       }
-      if (json.receiptRawText) {
-        setReceiptData(json.receiptRawText);
+      const rawReceipt = json.receiptText || json.receiptRawText;
+      if (rawReceipt) {
+        setReceiptData(rawReceipt);
       }
 
       fetchIncomingOrders();
@@ -413,6 +434,10 @@ export default function PosBillingTerminal() {
 
   // Print Existing Order Receipt
   const handlePrintExistingOrder = (order: any) => {
+    const cleanPhone =
+      order.customerPhone && order.customerPhone !== "Walk-in" && order.customerPhone !== "9999999999"
+        ? order.customerPhone
+        : undefined;
     const payload: ReceiptPayload = {
       restaurantName: "BELLA ITALIA PIZZERIA & TRATTORIA",
       address: "14 Lavelle Road, Richmond Town, Bengaluru",
@@ -423,14 +448,15 @@ export default function PosBillingTerminal() {
       date: new Date(order.createdAt).toLocaleString(),
       orderType: order.orderType,
       tableNumber: order.table ? `T-${order.table.tableNumber}` : undefined,
-      customerName: order.customerName || "Guest",
-      customerPhone: order.customerPhone || undefined,
+      customerName: order.customerName || "Counter Guest",
+      customerPhone: cleanPhone,
       items: (order.items || []).map((it: any) => ({
         name: it.itemName,
         quantity: it.quantity,
         basePrice: Number(it.basePrice),
         subtotal: Number(it.subtotal),
         addons: it.addons ? it.addons.map((a: any) => a.name) : [],
+        specialInstructions: it.specialInstructions || undefined,
       })),
       subtotal: Number(order.subtotal),
       cgst: Number(order.taxAmount) / 2,
@@ -569,6 +595,21 @@ export default function PosBillingTerminal() {
                     className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 shadow-2xs"
                   />
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomItemName("");
+                    setCustomItemPrice("");
+                    setCustomItemNote("");
+                    setCustomItemQty(1);
+                    setIsCustomItemModalOpen(true);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 transition-colors shadow-2xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Custom Item</span>
+                </button>
 
                 {/* Order Type Toggle */}
                 <div className="flex items-center justify-center bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-2xs">
@@ -782,9 +823,22 @@ export default function PosBillingTerminal() {
                     </div>
                   </div>
 
-                  {/* Qty Buttons */}
+                  {/* Qty & Customize Buttons */}
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
+                      type="button"
+                      title="Customize note / Manual price"
+                      onClick={() => {
+                        setEditingCartIdx(idx);
+                        setEditCartNote(c.specialInstructions || "");
+                        setEditCartPrice(String(c.basePrice));
+                      }}
+                      className="w-6 h-6 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 flex items-center justify-center transition-colors shadow-2xs"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => updateQuantity(idx, -1)}
                       className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition-colors shadow-2xs"
                     >
@@ -792,6 +846,7 @@ export default function PosBillingTerminal() {
                     </button>
                     <span className="font-bold text-xs text-slate-900 px-1 font-mono">{c.quantity}</span>
                     <button
+                      type="button"
                       onClick={() => updateQuantity(idx, 1)}
                       className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition-colors shadow-2xs"
                     >
@@ -1386,6 +1441,187 @@ export default function PosBillingTerminal() {
                 className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-xs transition-colors"
               >
                 Add to Ticket
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add Custom / Off-Menu Item (Manual Price & Customization) */}
+      {isCustomItemModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 text-slate-900 shadow-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 mb-1">
+              Add Custom / Off-Menu Item
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              For custom dishes, special requests, or items not listed in the menu
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Item Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Custom Jain Pasta / Special Pack"
+                  value={customItemName}
+                  onChange={(e) => setCustomItemName(e.target.value)}
+                  className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Manual Price (₹) *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="e.g. 250"
+                    value={customItemPrice}
+                    onChange={(e) => setCustomItemPrice(e.target.value)}
+                    className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Quantity
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={customItemQty}
+                    onChange={(e) => setCustomItemQty(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Customization / Chef Instructions
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. No onion/garlic, extra cheese, less spicy"
+                  value={customItemNote}
+                  onChange={(e) => setCustomItemNote(e.target.value)}
+                  className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 pt-3 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCustomItemModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!customItemName.trim() || customItemPrice === "" || Number(customItemPrice) < 0}
+                onClick={() => {
+                  const price = Math.max(0, Number(customItemPrice) || 0);
+                  setCart((prev) => [
+                    ...prev,
+                    {
+                      isCustom: true,
+                      itemId: `custom-${Date.now()}`,
+                      name: customItemName.trim(),
+                      basePrice: price,
+                      hasManualPrice: true,
+                      quantity: customItemQty,
+                      addons: [],
+                      addonNames: [],
+                      specialInstructions: customItemNote.trim(),
+                    },
+                  ]);
+                  setIsCustomItemModalOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs disabled:opacity-50"
+              >
+                Add to Bill
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Cart Item Customization & Manual Price */}
+      {editingCartIdx !== null && cart[editingCartIdx] && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 text-slate-900 shadow-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 mb-1">
+              Customize: {cart[editingCartIdx].name}
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Update special customization instructions or set a manual price
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Unit Price (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={editCartPrice}
+                  onChange={(e) => setEditCartPrice(e.target.value)}
+                  className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Customization / Chef Instructions
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Extra toppings, less spicy, half-half"
+                  value={editCartNote}
+                  onChange={(e) => setEditCartNote(e.target.value)}
+                  className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 pt-3 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingCartIdx(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const newPrice = Math.max(0, Number(editCartPrice) || 0);
+                  setCart((prev) =>
+                    prev.map((item, i) =>
+                      i === editingCartIdx
+                        ? {
+                            ...item,
+                            basePrice: newPrice,
+                            hasManualPrice: true,
+                            specialInstructions: editCartNote.trim(),
+                          }
+                        : item
+                    )
+                  );
+                  setEditingCartIdx(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs"
+              >
+                Save Changes
               </button>
             </div>
           </div>

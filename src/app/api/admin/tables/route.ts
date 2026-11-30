@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
@@ -142,7 +142,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "SUPER_ADMIN"]);
+  const auth = await authenticateRequest(["RESTAURANT_ADMIN", "MANAGER", "CASHIER", "SUPER_ADMIN"]);
   if (auth.error) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
