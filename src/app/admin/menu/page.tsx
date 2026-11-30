@@ -91,6 +91,9 @@ export default function MenuManagementPage() {
 
   // Modals: Edit
   const [editingItem, setEditingItem] = useState<any | null>(null);
+  const [editingCategory, setEditingCategory] = useState<any | null>(null);
+  const [isSubmittingEditCat, setIsSubmittingEditCat] = useState(false);
+  const [editCatError, setEditCatError] = useState("");
   const [editingAddonGroup, setEditingAddonGroup] = useState<any | null>(null);
 
   // Quick Inline Price Editing States
@@ -379,6 +382,42 @@ export default function MenuManagementPage() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  // EDIT CATEGORY
+  const handleSaveEditCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCategory) return;
+    setEditCatError("");
+    const cleanName = String(editingCategory.name || "").trim();
+    if (!cleanName) {
+      setEditCatError("Category name is required.");
+      return;
+    }
+    try {
+      setIsSubmittingEditCat(true);
+      const res = await fetch("/api/admin/menu/categories", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingCategory.id,
+          name: cleanName,
+          description: editingCategory.description || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditCatError(data.error || "Failed to update category.");
+        return;
+      }
+      setEditingCategory(null);
+      await fetchData();
+      showNotification(`Category "${cleanName}" updated!`);
+    } catch (err: any) {
+      setEditCatError(err.message || "Network error while updating category.");
+    } finally {
+      setIsSubmittingEditCat(false);
     }
   };
 
@@ -947,14 +986,31 @@ export default function MenuManagementPage() {
                       <span className="font-bold text-brand-700">{cat._count?.menuItems || 0}</span> items linked
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCategory(cat)}
-                    title={`Delete ${cat.name}`}
-                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditCatError("");
+                        setEditingCategory({
+                          id: cat.id,
+                          name: cat.name,
+                          description: cat.description || "",
+                        });
+                      }}
+                      title={`Edit ${cat.name}`}
+                      className="p-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 transition-colors"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCategory(cat)}
+                      title={`Delete ${cat.name}`}
+                      className="p-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -1697,6 +1753,77 @@ export default function MenuManagementPage() {
                   ) : (
                     <span>Save Food Item</span>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Category */}
+      {editingCategory && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-borderline animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-borderline">
+              <div>
+                <h3 className="font-bold text-charcoal text-base">Edit Category</h3>
+                <p className="text-[11px] text-muted">Rename category or update its description</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCategory(null)}
+                className="text-muted hover:text-charcoal text-sm p-1 rounded-lg hover:bg-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditCategory} className="mt-4 space-y-3.5 text-xs">
+              {editCatError && (
+                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                  <span>{editCatError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="font-semibold block mb-1 text-slate-700">Category Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingCategory.name}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-borderline font-medium text-sm focus:border-brand-500 focus:outline-none"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold block mb-1 text-slate-700">Description</label>
+                <textarea
+                  rows={2}
+                  placeholder="Optional category description..."
+                  value={editingCategory.description || ""}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-borderline focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-borderline">
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory(null)}
+                  className="px-4 py-2 rounded-xl bg-surface hover:bg-slate-200 text-charcoal font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingEditCat}
+                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5"
+                >
+                  {isSubmittingEditCat && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmittingEditCat ? "Saving..." : "Save Category"}</span>
                 </button>
               </div>
             </form>

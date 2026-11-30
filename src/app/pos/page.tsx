@@ -87,10 +87,13 @@ export default function PosBillingTerminal() {
   const [customItemNote, setCustomItemNote] = useState("");
   const [customItemQty, setCustomItemQty] = useState(1);
 
-  // Edit Existing Cart Item (Customization + Manual Price)
+  // Edit Existing Cart Item (Customization + Extra Items + Manual Price)
   const [editingCartIdx, setEditingCartIdx] = useState<number | null>(null);
   const [editCartNote, setEditCartNote] = useState("");
   const [editCartPrice, setEditCartPrice] = useState("");
+  const [editCartExtras, setEditCartExtras] = useState<Array<{ name: string; price: number }>>([]);
+  const [newExtraName, setNewExtraName] = useState("");
+  const [newExtraPrice, setNewExtraPrice] = useState("");
   const [itemSpecialNote, setItemSpecialNote] = useState("");
   const [operatingHours, setOperatingHours] = useState({ open: "11:00", close: "23:30" });
 
@@ -206,7 +209,12 @@ export default function PosBillingTerminal() {
     const price = Number(item.discountedPrice || item.basePrice);
     setCart((prev) => {
       const existing = prev.find(
-        (p) => p.itemId === item.id && (!p.addons || p.addons.length === 0) && !p.specialInstructions
+        (p) =>
+          p.itemId === item.id &&
+          (!p.addons || p.addons.length === 0) &&
+          (!p.customExtras || p.customExtras.length === 0) &&
+          !p.specialInstructions &&
+          !p.hasManualPrice
       );
       if (existing) {
         return prev.map((p) =>
@@ -218,10 +226,13 @@ export default function PosBillingTerminal() {
         {
           itemId: item.id,
           name: item.name,
+          unitBasePrice: price,
+          addonPrice: 0,
           basePrice: price,
           quantity: 1,
           addons: [],
           addonNames: [],
+          customExtras: [],
           specialInstructions: "",
         },
       ];
@@ -242,17 +253,21 @@ export default function PosBillingTerminal() {
       });
     });
 
-    const price = Number(customizingItem.discountedPrice || customizingItem.basePrice) + extraPrice;
+    const unitBasePrice = Number(customizingItem.discountedPrice || customizingItem.basePrice);
+    const price = unitBasePrice + extraPrice;
 
     setCart((prev) => [
       ...prev,
       {
         itemId: customizingItem.id,
         name: customizingItem.name,
+        unitBasePrice,
+        addonPrice: extraPrice,
         basePrice: price,
         quantity: 1,
         addons: selectedAddons,
         addonNames,
+        customExtras: [],
         specialInstructions: itemSpecialNote.trim(),
       },
     ]);
@@ -291,9 +306,10 @@ export default function PosBillingTerminal() {
           name: c.name,
           quantity: c.quantity,
           basePrice: c.basePrice,
-          manualPrice: c.hasManualPrice ? c.basePrice : undefined,
+          manualPrice: c.hasManualPrice ? (c.unitBasePrice ?? c.basePrice) : undefined,
           subtotal: c.basePrice * c.quantity,
           addons: c.addons || [],
+          customExtras: c.customExtras || [],
           specialInstructions: c.specialInstructions || "",
         })),
       };
@@ -474,7 +490,7 @@ export default function PosBillingTerminal() {
   };
 
   return (
-    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans selection:bg-brand-500 selection:text-white">
+    <div className="bg-slate-50 text-slate-800 h-dvh overflow-hidden flex flex-col font-sans selection:bg-brand-500 selection:text-white">
       {/* Top Header Bar (Professional White Theme) */}
       <header className="h-14 bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between shrink-0 shadow-xs z-20">
         <div className="flex items-center gap-2 sm:gap-3">
@@ -746,12 +762,12 @@ export default function PosBillingTerminal() {
 
           {/* Right: Cart, Table Selector, Payment Tender (Responsive) */}
           <div
-            className={`w-full lg:w-96 bg-white flex flex-col shrink-0 border-l border-slate-200 shadow-sm ${
+            className={`w-full lg:w-[360px] xl:w-96 bg-white flex flex-col shrink-0 min-h-0 overflow-hidden border-l border-slate-200 shadow-sm ${
               mobileCartOpen ? "flex fixed inset-0 z-30 lg:static" : "hidden lg:flex"
             }`}
           >
             {/* Mobile Close Cart Header */}
-            <div className="lg:hidden p-3 bg-slate-900 text-white flex items-center justify-between">
+            <div className="lg:hidden p-3 bg-slate-900 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-xs">
                 <ShoppingBag className="w-4 h-4 text-brand-400" />
                 <span>Current Order Ticket</span>
@@ -766,7 +782,7 @@ export default function PosBillingTerminal() {
             </div>
 
             {/* Order Details Top */}
-            <div className="p-3.5 border-b border-slate-200 space-y-2 bg-slate-50/70">
+            <div className="p-3 border-b border-slate-200 space-y-2 bg-slate-50/70 shrink-0">
               {orderType === "DINE_IN" && (
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-700 font-semibold">Select Table:</span>
@@ -803,7 +819,7 @@ export default function PosBillingTerminal() {
             </div>
 
             {/* Cart Items List */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 divide-y divide-slate-100">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 divide-y divide-slate-100">
               {cart.map((c, idx) => (
                 <div key={idx} className="pt-2 first:pt-0 flex items-start justify-between gap-2 text-xs">
                   <div className="flex-1 min-w-0">
@@ -811,6 +827,15 @@ export default function PosBillingTerminal() {
                     {c.addonNames?.length > 0 && (
                       <div className="text-[10px] text-purple-700 font-medium truncate">
                         + {c.addonNames.join(", ")}
+                      </div>
+                    )}
+                    {c.customExtras?.length > 0 && (
+                      <div className="text-[10px] text-purple-700 font-medium space-y-0.5">
+                        {c.customExtras.map((ex: { name: string; price: number }, eIdx: number) => (
+                          <div key={eIdx} className="truncate">
+                            + {ex.name} (₹{Number(ex.price).toFixed(2)})
+                          </div>
+                        ))}
                       </div>
                     )}
                     {c.specialInstructions && (
@@ -827,11 +852,14 @@ export default function PosBillingTerminal() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      title="Customize note / Manual price"
+                      title="Customize / Add Extra Item with Price"
                       onClick={() => {
                         setEditingCartIdx(idx);
                         setEditCartNote(c.specialInstructions || "");
-                        setEditCartPrice(String(c.basePrice));
+                        setEditCartPrice(String(c.unitBasePrice ?? c.basePrice));
+                        setEditCartExtras(c.customExtras ? [...c.customExtras] : []);
+                        setNewExtraName("");
+                        setNewExtraPrice("");
                       }}
                       className="w-6 h-6 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 flex items-center justify-center transition-colors shadow-2xs"
                     >
@@ -866,8 +894,8 @@ export default function PosBillingTerminal() {
             </div>
 
             {/* Cart Totals & Tender Box */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3 shrink-0">
-              <div className="space-y-1.5 text-xs">
+            <div className="p-3.5 border-t border-slate-200 bg-slate-50 space-y-2.5 shrink-0">
+              <div className="space-y-1 text-xs">
                 <div className="flex justify-between text-slate-600 font-medium">
                   <span>Subtotal:</span>
                   <span className="font-mono text-slate-900 font-semibold">₹{subtotal.toFixed(2)}</span>
@@ -882,9 +910,9 @@ export default function PosBillingTerminal() {
                     <span className="font-mono font-bold">-₹{discountAmount.toFixed(2)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
+                <div className="flex justify-between text-sm font-black text-slate-900 pt-1.5 border-t border-slate-200">
                   <span>Grand Total:</span>
-                  <span className="text-brand-700 font-mono font-extrabold text-lg">
+                  <span className="text-brand-700 font-mono font-extrabold text-base">
                     ₹{grandTotal.toFixed(2)}
                   </span>
                 </div>
@@ -1534,11 +1562,14 @@ export default function PosBillingTerminal() {
                       isCustom: true,
                       itemId: `custom-${Date.now()}`,
                       name: customItemName.trim(),
+                      unitBasePrice: price,
+                      addonPrice: 0,
                       basePrice: price,
                       hasManualPrice: true,
                       quantity: customItemQty,
                       addons: [],
                       addonNames: [],
+                      customExtras: [],
                       specialInstructions: customItemNote.trim(),
                     },
                   ]);
@@ -1553,80 +1584,205 @@ export default function PosBillingTerminal() {
         </div>
       )}
 
-      {/* Modal: Edit Cart Item Customization & Manual Price */}
-      {editingCartIdx !== null && cart[editingCartIdx] && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 text-slate-900 shadow-2xl">
-            <h3 className="text-base font-extrabold text-slate-900 mb-1">
-              Customize: {cart[editingCartIdx].name}
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Update special customization instructions or set a manual price
-            </p>
+      {/* Modal: Edit Cart Item Customization, Extra Items & Manual Price */}
+      {editingCartIdx !== null && cart[editingCartIdx] && (() => {
+        const editingItem = cart[editingCartIdx];
+        const parsedBase = Math.max(0, Number(editCartPrice) || 0);
+        const addonSum = Number(editingItem.addonPrice || 0);
+        const extrasSum = editCartExtras.reduce((sum, ex) => sum + Math.max(0, Number(ex.price) || 0), 0);
+        const computedUnitTotal = parsedBase + addonSum + extrasSum;
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Unit Price (₹)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={editCartPrice}
-                  onChange={(e) => setEditCartPrice(e.target.value)}
-                  className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
+        const handleAddExtraRow = () => {
+          const trimmedName = newExtraName.trim();
+          const parsedPrice = Math.max(0, Number(newExtraPrice) || 0);
+          if (!trimmedName) return;
+          setEditCartExtras((prev) => [...prev, { name: trimmedName, price: parsedPrice }]);
+          setNewExtraName("");
+          setNewExtraPrice("");
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 text-slate-900 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <h3 className="text-base font-extrabold text-slate-900 mb-1">
+                Customize: {editingItem.name}
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Add extra items with price, chef instructions, or update unit price
+              </p>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Item Unit Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editCartPrice}
+                    onChange={(e) => setEditCartPrice(e.target.value)}
+                    className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                {/* Extra Items / Add-ons Section with Price */}
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-extrabold text-slate-800">
+                      Extra Items / Add-ons (with Price)
+                    </label>
+                    {extrasSum > 0 && (
+                      <span className="text-[11px] font-bold font-mono text-purple-700">
+                        +₹{extrasSum.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+
+                  {editingItem.addonNames?.length > 0 && (
+                    <div className="text-[11px] text-purple-700 bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 font-medium">
+                      Menu Add-ons: {editingItem.addonNames.join(", ")} (+₹{addonSum.toFixed(2)})
+                    </div>
+                  )}
+
+                  {editCartExtras.length > 0 && (
+                    <div className="space-y-1.5">
+                      {editCartExtras.map((ex, eIdx) => (
+                        <div
+                          key={eIdx}
+                          className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="font-semibold text-slate-800 truncate">{ex.name}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono font-bold text-purple-700">
+                              +₹{Number(ex.price).toFixed(2)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditCartExtras((prev) => prev.filter((_, i) => i !== eIdx))
+                              }
+                              className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              title="Remove extra"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="e.g. Extra Cheese, Double Egg"
+                      value={newExtraName}
+                      onChange={(e) => setNewExtraName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddExtraRow();
+                        }
+                      }}
+                      className="flex-1 min-w-0 bg-white border border-slate-300 px-2.5 py-1.5 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="₹ Price"
+                      value={newExtraPrice}
+                      onChange={(e) => setNewExtraPrice(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddExtraRow();
+                        }
+                      }}
+                      className="w-20 bg-white border border-slate-300 px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddExtraRow}
+                      disabled={!newExtraName.trim()}
+                      className="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shrink-0 disabled:opacity-40 transition-colors"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Customization / Chef Instructions
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Extra toppings, less spicy, half-half"
+                    value={editCartNote}
+                    onChange={(e) => setEditCartNote(e.target.value)}
+                    className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-brand-50 border border-brand-200 text-xs">
+                  <span className="font-bold text-slate-700">Updated Unit Total:</span>
+                  <span className="font-mono font-extrabold text-brand-700 text-sm">
+                    ₹{computedUnitTotal.toFixed(2)}
+                  </span>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Customization / Chef Instructions
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Extra toppings, less spicy, half-half"
-                  value={editCartNote}
-                  onChange={(e) => setEditCartNote(e.target.value)}
-                  className="w-full bg-white border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
-            </div>
+              <div className="mt-5 pt-3 border-t border-slate-200 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCartIdx(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const finalExtras = [...editCartExtras];
+                    if (newExtraName.trim()) {
+                      finalExtras.push({
+                        name: newExtraName.trim(),
+                        price: Math.max(0, Number(newExtraPrice) || 0),
+                      });
+                    }
+                    const finalExtrasSum = finalExtras.reduce(
+                      (sum, ex) => sum + Math.max(0, Number(ex.price) || 0),
+                      0
+                    );
+                    const newUnitTotal = parsedBase + addonSum + finalExtrasSum;
 
-            <div className="mt-5 pt-3 border-t border-slate-200 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingCartIdx(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const newPrice = Math.max(0, Number(editCartPrice) || 0);
-                  setCart((prev) =>
-                    prev.map((item, i) =>
-                      i === editingCartIdx
-                        ? {
-                            ...item,
-                            basePrice: newPrice,
-                            hasManualPrice: true,
-                            specialInstructions: editCartNote.trim(),
-                          }
-                        : item
-                    )
-                  );
-                  setEditingCartIdx(null);
-                }}
-                className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs"
-              >
-                Save Changes
-              </button>
+                    setCart((prev) =>
+                      prev.map((item, i) =>
+                        i === editingCartIdx
+                          ? {
+                              ...item,
+                              unitBasePrice: parsedBase,
+                              customExtras: finalExtras,
+                              basePrice: newUnitTotal,
+                              hasManualPrice: true,
+                              specialInstructions: editCartNote.trim(),
+                            }
+                          : item
+                      )
+                    );
+                    setEditingCartIdx(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs"
+                >
+                  Save Changes
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Professional Thermal Receipt Modal (Universal Print + WebUSB + ESC/POS) */}
       <ThermalReceiptModal

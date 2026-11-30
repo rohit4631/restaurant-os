@@ -206,29 +206,53 @@ export async function POST(request: Request) {
     for (const it of items) {
       const qty = Math.max(1, Number(it.quantity) || 1);
 
+      let customExtrasSum = 0;
+      const customExtrasNames: string[] = [];
+      const customExtrasData: any[] = [];
+      if (it.customExtras && Array.isArray(it.customExtras)) {
+        for (const ex of it.customExtras) {
+          const exName = String(ex?.name || "").trim();
+          const exPrice = Math.max(0, Number(ex?.price) || 0);
+          if (exName) {
+            customExtrasSum += exPrice;
+            customExtrasNames.push(exPrice > 0 ? `${exName} (₹${exPrice.toFixed(0)})` : exName);
+            customExtrasData.push({
+              addonOptionId: null,
+              name: exName,
+              price: exPrice,
+            });
+          }
+        }
+      }
+
       if (it.isCustom || !it.menuItemId) {
         const customName = String(it.name || "Custom Item").trim();
-        const customPrice = Math.max(0, Number(it.basePrice) || 0);
-        const lineTotal = customPrice * qty;
+        const hasManualPrice = it.manualPrice !== undefined && it.manualPrice !== null && !Number.isNaN(Number(it.manualPrice));
+        const customBasePrice = hasManualPrice
+          ? Math.max(0, Number(it.manualPrice))
+          : Math.max(0, Number(it.basePrice) || 0);
+        const effectiveUnit = hasManualPrice ? customBasePrice + customExtrasSum : customBasePrice;
+        const lineTotal = effectiveUnit * qty;
         subtotal += lineTotal;
 
         preparedItemsData.push({
           menuItemId: null,
           stationId: null,
           itemName: customName,
-          basePrice: customPrice,
+          basePrice: effectiveUnit,
           quantity: qty,
           subtotal: lineTotal,
           specialInstructions: it.specialInstructions || null,
           itemStatus: "QUEUED",
+          addons: customExtrasData.length ? { create: customExtrasData } : undefined,
         });
 
         receiptItems.push({
           name: customName,
           quantity: qty,
-          basePrice: customPrice,
+          basePrice: effectiveUnit,
           subtotal: lineTotal,
-          addons: [],
+          addons: customExtrasNames,
           specialInstructions: it.specialInstructions || undefined,
         });
         continue;
@@ -260,7 +284,9 @@ export async function POST(request: Request) {
         }
       }
 
-      const effectiveUnit = hasManualPrice ? unitPrice : unitPrice + addonsSum;
+      const allAddonsData = [...addonsData, ...customExtrasData];
+      const allAddonsNames = [...addonsNames, ...customExtrasNames];
+      const effectiveUnit = unitPrice + addonsSum + customExtrasSum;
       const lineTotal = effectiveUnit * qty;
       subtotal += lineTotal;
 
@@ -273,7 +299,7 @@ export async function POST(request: Request) {
         subtotal: lineTotal,
         specialInstructions: it.specialInstructions || null,
         itemStatus: "QUEUED",
-        addons: addonsData.length ? { create: addonsData } : undefined,
+        addons: allAddonsData.length ? { create: allAddonsData } : undefined,
       });
 
       receiptItems.push({
@@ -281,7 +307,7 @@ export async function POST(request: Request) {
         quantity: qty,
         basePrice: effectiveUnit,
         subtotal: lineTotal,
-        addons: addonsNames,
+        addons: allAddonsNames,
         specialInstructions: it.specialInstructions || undefined,
       });
     }
